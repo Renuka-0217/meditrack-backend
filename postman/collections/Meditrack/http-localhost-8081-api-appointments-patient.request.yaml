@@ -1,0 +1,10 @@
+$kind: http-request
+name: http://localhost:8081/api/appointments/patient
+description: ""
+url: http://localhost:8081/api/appointments/patient
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_1agk}}"
+order: 2000

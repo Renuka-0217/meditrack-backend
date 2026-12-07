@@ -1,0 +1,23 @@
+$kind: http-request
+name: http://localhost:8081/api/appointments/book
+description: ""
+url: http://localhost:8081/api/appointments/book
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"doctorId\": 1,\r
+
+    \  \"appointmentDate\": \"2026-12-15\",\r
+
+    \  \"timeSlot\": \"10:30 AM\",\r
+
+    \  \"reason\": \"Routine heart checkup and chest discomfort\"\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_1agk}}"
+order: 8000

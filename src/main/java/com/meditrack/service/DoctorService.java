@@ -1,0 +1,158 @@
+package com.meditrack.service;
+
+import com.meditrack.dto.MedicalRecordRequest;
+import com.meditrack.entity.*;
+import com.meditrack.repository.*;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class DoctorService {
+
+    private final UserRepository userRepository;
+    private final DoctorRepository doctorRepository;
+    private final PatientRepository patientRepository;
+    private final RecordAccessRepository recordAccessRepository;
+    private final MedicalRecordRepository medicalRecordRepository;
+    private final AuditLogRepository auditLogRepository;
+
+    public DoctorService(UserRepository userRepository,
+                         DoctorRepository doctorRepository,
+                         PatientRepository patientRepository,
+                         RecordAccessRepository recordAccessRepository,
+                         MedicalRecordRepository medicalRecordRepository,
+                         AuditLogRepository auditLogRepository) {
+        this.userRepository = userRepository;
+        this.doctorRepository = doctorRepository;
+        this.patientRepository = patientRepository;
+        this.recordAccessRepository = recordAccessRepository;
+        this.medicalRecordRepository = medicalRecordRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    private Doctor getDoctorByEmail(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        return doctorRepository.findByUser(user)
+                .orElseThrow(() -> new RuntimeException("Doctor profile not found"));
+    }
+
+    public Map<String, Object> getDashboard(String email) {
+        Doctor doctor = getDoctorByEmail(email);
+        List<RecordAccess> activeAccess = recordAccessRepository.findByDoctorAndStatusIn(
+                doctor, List.of(AccessStatus.GRANTED, AccessStatus.EMERGENCY)
+        );
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("doctor", doctor);
+        res.put("authorizedPatientsCount", activeAccess.size());
+        res.put("authorizedPatients", activeAccess);
+        return res;
+    }
+
+    public Map<String, Object> searchPatientByCode(String patientCode) {
+        Patient patient = patientRepository.findByPatientCode(patientCode)
+                .orElseThrow(() -> new RuntimeException("No patient found with ID: " + patientCode));
+
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("patientId", patient.getId());
+        summary.put("patientCode", patient.getPatientCode());
+        summary.put("fullName", patient.getUser().getFullName());
+        summary.put("gender", patient.getGender());
+        summary.put("bloodGroup", patient.getBloodGroup());
+        return summary;
+    }
+
+    public Map<String, Object> requestAccess(String doctorEmail, String patientCode, boolean emergency, String reason) {
+        Doctor doctor = getDoctorByEmail(doctorEmail);
+        Patient patient = patientRepository.findByPatientCode(patientCode)
+                .orElseThrow(() -> new RuntimeException("Patient not found"));
+
+        RecordAccess access = recordAccessRepository.findByPatientAndDoctor(patient, doctor)
+                .orElse(new RecordAccess());
+
+        access.setPatient(patient);
+        access.setDoctor(doctor);
+        access.setRequestedAt(LocalDateTime.now());
+
+        if (emergency) {
+            if (reason == null || reason.isBlank()) {
+                throw new RuntimeException("Emergency reason is mandatory for break-glass access");
+            }
+            access.setStatus(AccessStatus.EMERGENCY);
+        } else {
+            access.setStatus(AccessStatus.PENDING);
+        }
+
+        recordAccessRepository.save(access);
+
+        auditLogRepository.save(new AuditLog(
+                doctorEmail,
+                "DOCTOR",
+                emergency ? "EMERGENCY_ACCESS_USED" : "RECORD_ACCESS_REQUESTED",
+                "Patient: " + patientCode + (emergency ? " | Reason: " + reason : "")
+        ));
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("message", emergency ? "Emergency access granted and logged for admin review" : "Access request sent to patient");
+        res.put("status", access.getStatus());
+        return res;
+    }
+
+    public Map<String, Object> getPatientRecords(String doctorEmail, String patientCode) {
+        Doctor doctor = getDoctorByEmail(doctorEmail);
+        Patient patient = patientRepository.findByPatientCode(patientCode)
+                .orElseThrow(() -> new RuntimeException("Patient not found"));
+
+        RecordAccess access = recordAccessRepository.findByPatientAndDoctor(patient, doctor)
+                .orElseThrow(() -> new RuntimeException("You do not have access to this patient's records"));
+
+        if (access.getStatus() != AccessStatus.GRANTED && access.getStatus() != AccessStatus.EMERGENCY) {
+            throw new RuntimeException("Record access is currently " + access.getStatus());
+        }
+
+        List<MedicalRecord> records = medicalRecordRepository.findByPatientOrderByVisitDateDesc(patient);
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("patient", patient);
+        res.put("accessMode", access.getStatus());
+        res.put("records", records);
+        return res;
+    }
+
+    public MedicalRecord addMedicalRecord(String doctorEmail, MedicalRecordRequest req) {
+        Doctor doctor = getDoctorByEmail(doctorEmail);
+        Patient patient = patientRepository.findByPatientCode(req.getPatientCode())
+                .orElseThrow(() -> new RuntimeException("Patient not found"));
+
+        RecordAccess access = recordAccessRepository.findByPatientAndDoctor(patient, doctor)
+                .orElseThrow(() -> new RuntimeException("Request patient access before adding records"));
+
+        if (access.getStatus() != AccessStatus.GRANTED && access.getStatus() != AccessStatus.EMERGENCY) {
+            throw new RuntimeException("Cannot add record while access status is " + access.getStatus());
+        }
+
+        MedicalRecord record = new MedicalRecord();
+        record.setPatient(patient);
+        record.setDoctor(doctor);
+        record.setDiagnosis(req.getDiagnosis());
+        record.setSymptoms(req.getSymptoms());
+        record.setPrescription(req.getPrescription());
+        record.setVisitDate(req.getVisitDate() != null ? req.getVisitDate() : LocalDateTime.now());
+
+        MedicalRecord saved = medicalRecordRepository.save(record);
+
+        auditLogRepository.save(new AuditLog(
+                doctorEmail,
+                "DOCTOR",
+                "MEDICAL_RECORD_ADDED",
+                "Patient: " + patient.getPatientCode() + " | Diagnosis: " + req.getDiagnosis()
+        ));
+
+        return saved;
+    }
+}

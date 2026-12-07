@@ -1,0 +1,33 @@
+$kind: http-request
+name: http://localhost:8081/api/auth/register/doctor
+description: ""
+url: http://localhost:8081/api/auth/register/doctor
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"fullName\": \"Dr. Priya Kulkarni\",\r
+
+    \  \"email\": \"priya@test.com\",\r
+
+    \  \"password\": \"password123\",\r
+
+    \  \"phone\": \"9123456780\",\r
+
+    \  \"licenseNumber\": \"MCI-2026-8891\",\r
+
+    \  \"specialization\": \"Cardiology\",\r
+
+    \  \"experienceYears\": 8,\r
+
+    \  \"hospitalName\": \"City Care Hospital\",\r
+
+    \  \"clinicAddress\": \"FC Road, Pune\",\r
+
+    \  \"availableDays\": \"Mon-Sat\",\r
+
+    \  \"availableTimeSlot\": \"10:00 AM - 04:00 PM\"\r
+
+    }"
+order: 4000

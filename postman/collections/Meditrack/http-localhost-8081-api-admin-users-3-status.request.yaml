@@ -1,0 +1,15 @@
+$kind: http-request
+name: http://localhost:8081/api/admin/users/3/status
+description: ""
+url: http://localhost:8081/api/admin/users/3/status?status=APPROVED
+method: PUT
+queryParams:
+  status: APPROVED
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_0jtl}}"
+order: 6000

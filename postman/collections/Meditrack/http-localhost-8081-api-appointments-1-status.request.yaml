@@ -1,0 +1,15 @@
+$kind: http-request
+name: http://localhost:8081/api/appointments/1/status
+description: ""
+url: http://localhost:8081/api/appointments/1/status?status=COMPLETED
+method: PUT
+queryParams:
+  status: COMPLETED
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_0ckv}}"
+order: 1000
