@@ -1,403 +1,465 @@
-import { useEffect, useState } from 'react';
-import api from '../api/axios';
-import Layout from '../components/Layout';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+
+const API = 'http://localhost:8081/api/admin';
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState('USERS');
+  const navigate = useNavigate();
+  const token = localStorage.getItem('token');
+
   const [users, setUsers] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [activeTab, setActiveTab] = useState('approvals'); // approvals | directory | audits
   const [roleFilter, setRoleFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [logFilter, setLogFilter] = useState('ALL');
-  const [search, setSearch] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState({ type: '', text: '' });
 
-  useEffect(() => {
-    fetchUsers();
-    fetchAuditLogs();
-  }, []);
+  const authHeaders = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
 
-  const fetchUsers = async () => {
-    setLoading(true);
-    setError('');
+  const fetchAdminData = async () => {
+    if (!token) {
+      navigate('/login');
+      return;
+    }
+
     try {
-      const res = await api.get('/admin/users');
-      setUsers(Array.isArray(res.data) ? res.data : []);
-    } catch {
-      try {
-        const res = await api.get('/admin/pending');
-        setUsers(Array.isArray(res.data) ? res.data : []);
-      } catch {
-        setError('Unable to fetch user directory from Admin API.');
+      const [usersRes, logsRes] = await Promise.all([
+        fetch(`${API}/users`, { headers: authHeaders }),
+        fetch(`${API}/audit-logs`, { headers: authHeaders }),
+      ]);
+
+      if (usersRes.status === 401 || usersRes.status === 403) {
+        localStorage.clear();
+        navigate('/login');
+        return;
       }
+
+      if (usersRes.ok) setUsers(await usersRes.json());
+      if (logsRes.ok) setAuditLogs(await logsRes.json());
+    } catch {
+      setMessage({ type: 'error', text: 'Unable to sync governance telemetry on port 8081.' });
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchAuditLogs = async () => {
-    try {
-      const res = await api.get('/admin/audit-logs');
-      setAuditLogs(Array.isArray(res.data) ? res.data : []);
-    } catch {
-      // Silent if endpoint is empty or not exposed yet
-    }
-  };
+  useEffect(() => {
+    fetchAdminData();
+  }, []);
 
-  const updateUserStatus = async (userId, targetStatus) => {
-    setMessage('');
-    setError('');
-    const adminEmail = localStorage.getItem('userEmail') || 'admin@meditrack.com';
-
+  const handleStatusChange = async (userId, status) => {
+    setMessage({ type: '', text: '' });
     try {
-      await api.put(
-        `/admin/users/${userId}/status`,
-        null,
-        {
-          params: { status: targetStatus },
-          headers: { 'X-User-Email': adminEmail },
-        }
-      );
-      setMessage(`User ID #${userId} status updated to ${targetStatus}.`);
-      fetchUsers();
-      fetchAuditLogs();
+      const res = await fetch(`${API}/users/${userId}/status`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({ status }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Failed to update account status');
+
+      setMessage({
+        type: 'success',
+        text: `User #${userId} status updated to ${status}.`,
+      });
+      fetchAdminData();
     } catch (err) {
-      setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
-          `Failed to update user status to ${targetStatus}.`
-      );
+      setMessage({ type: 'error', text: err.message });
     }
   };
 
-  const normalizeRole = (role = '') => role.replace('ROLE_', '').toUpperCase();
-  const normalizeStatus = (u) =>
-    (u.accountStatus || u.status || 'PENDING').toUpperCase();
-
-  const filteredUsers = users.filter((u) => {
-    const r = normalizeRole(u.role);
-    const s = normalizeStatus(u);
-    const displayName = u.fullName || u.name || '';
-    const matchesRole = roleFilter === 'ALL' || r === roleFilter;
-    const matchesStatus = statusFilter === 'ALL' || s === statusFilter;
-    const matchesSearch =
-      !search ||
-      displayName.toLowerCase().includes(search.toLowerCase()) ||
-      (u.email || '').toLowerCase().includes(search.toLowerCase());
-    return matchesRole && matchesStatus && matchesSearch;
-  });
-
-  const filteredLogs = auditLogs.filter((log) => {
-    if (logFilter === 'ALL') return true;
-    if (logFilter === 'EMERGENCY') {
-      return (log.action || '').toUpperCase().includes('EMERGENCY');
-    }
-    return true;
-  });
-
-  const pendingCount = users.filter((u) => normalizeStatus(u) === 'PENDING').length;
-  const doctorCount = users.filter((u) => normalizeRole(u.role) === 'DOCTOR').length;
-  const patientCount = users.filter((u) => normalizeRole(u.role) === 'PATIENT').length;
-
-  const getStatusBadge = (status) => {
-    if (status === 'APPROVED' || status === 'ACTIVE') {
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-    }
-    if (status === 'SUSPENDED' || status === 'REJECTED') {
-      return 'bg-rose-50 text-rose-800 border-rose-200';
-    }
-    return 'bg-amber-50 text-amber-800 border-amber-200';
+  const handleLogout = () => {
+    localStorage.clear();
+    navigate('/login');
   };
+
+  // Governance Telemetry Calculations
+  const pendingUsers = users.filter((u) => u.status === 'PENDING');
+  const approvedDoctors = users.filter(
+    (u) => u.role === 'DOCTOR' && u.status === 'APPROVED'
+  );
+  const approvedPatients = users.filter(
+    (u) => u.role === 'PATIENT' && u.status === 'APPROVED'
+  );
+  const emergencyAudits = auditLogs.filter((log) =>
+    (log.action || log.eventType || '').toUpperCase().includes('EMERGENCY')
+  );
+
+  const filteredUsers =
+    roleFilter === 'ALL' ? users : users.filter((u) => u.role === roleFilter);
+
+  const totalAccounts = users.length || 1;
+  const doctorShare = Math.round((approvedDoctors.length / totalAccounts) * 100);
+  const patientShare = Math.round((approvedPatients.length / totalAccounts) * 100);
 
   return (
-    <Layout
-      title="System Governance & Credential Verification"
-      subtitle="Verify physician credentials, approve clinical registrations, and audit portal access."
-    >
-      {/* Governance KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Total Accounts</p>
-          <p className="text-2xl font-mono font-semibold text-slate-900 mt-1">
-            {users.length}
-          </p>
-        </div>
-        <div className="bg-white border border-amber-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-amber-800">Pending Verification</p>
-          <p className="text-2xl font-mono font-semibold text-amber-900 mt-1">
-            {pendingCount}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Registered Physicians</p>
-          <p className="text-2xl font-mono font-semibold text-teal-800 mt-1">
-            {doctorCount}
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <p className="text-xs font-medium text-slate-500">Registered Patients</p>
-          <p className="text-2xl font-mono font-semibold text-slate-900 mt-1">
-            {patientCount}
-          </p>
-        </div>
-      </div>
+    <div className="min-h-screen bg-[#070B14] text-slate-100 relative overflow-x-hidden selection:bg-violet-400 selection:text-slate-950">
+      {/* Ambient Glow */}
+      <div className="pointer-events-none absolute -top-32 -left-32 w-[460px] h-[460px] rounded-full bg-violet-500/14 blur-[130px]" />
+      <div className="pointer-events-none absolute top-1/3 -right-32 w-[420px] h-[420px] rounded-full bg-teal-500/12 blur-[130px]" />
 
-      {/* Workspace Tabs */}
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-4">
-        {[
-          { id: 'USERS', label: `User Directory (${users.length})` },
-          { id: 'AUDIT', label: `Security Audit Logs (${auditLogs.length})` },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => {
-              setActiveTab(tab.id);
-              setError('');
-            }}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === tab.id
-                ? 'bg-[#0F292E] text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {message && (
-        <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm flex items-center justify-between">
-          <span>{message}</span>
-          <button
-            onClick={() => setMessage('')}
-            className="text-xs font-semibold underline ml-4 cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm">
-          {error}
-        </div>
-      )}
-
-      {/* TAB 1: USER DIRECTORY */}
-      {activeTab === 'USERS' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {['ALL', 'DOCTOR', 'PATIENT'].map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRoleFilter(r)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    roleFilter === r
-                      ? 'bg-[#0F292E] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                  }`}
-                >
-                  {r === 'ALL' ? 'All Roles' : `${r}S`}
-                </button>
-              ))}
-
-              <span className="text-slate-300 mx-1">|</span>
-
-              {['ALL', 'PENDING', 'APPROVED'].map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setStatusFilter(s)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
-                    statusFilter === s
-                      ? 'bg-teal-50 text-teal-900 border-teal-300'
-                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name or email..."
-                className="w-full sm:w-64 px-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-teal-700"
-              />
-              <button
-                onClick={fetchUsers}
-                className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                Refresh
-              </button>
-            </div>
+      {/* Sticky Header */}
+      <header className="sticky top-0 z-30 bg-[#070B14]/85 backdrop-blur-xl border-b border-white/[0.08]">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-violet-400 to-teal-300 text-slate-950 font-mono text-xs font-extrabold flex items-center justify-center">
+                MT
+              </div>
+              <span className="font-bold text-white text-base">MediTrack</span>
+            </Link>
+            <span className="hidden sm:inline-block font-mono text-[11px] px-2.5 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-400/25">
+              GOVERNANCE CONSOLE
+            </span>
           </div>
 
-          {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              Loading directory records...
-            </div>
-          ) : filteredUsers.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              No user accounts match the current filter criteria.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-6">User ID</th>
-                    <th className="py-3 px-6">Identity & Email</th>
-                    <th className="py-3 px-6">Role</th>
-                    <th className="py-3 px-6">Account Status</th>
-                    <th className="py-3 px-6 text-right">Governance Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredUsers.map((u) => {
-                    const role = normalizeRole(u.role);
-                    const status = normalizeStatus(u);
-                    return (
-                      <tr key={u.id} className="hover:bg-slate-50/70">
-                        <td className="py-3.5 px-6 font-mono text-xs text-slate-500">
-                          USR-{u.id}
-                        </td>
-                        <td className="py-3.5 px-6">
-                          <p className="font-medium text-slate-900">
-                            {u.fullName || u.name || 'Clinical User'}
-                          </p>
-                          <p className="text-xs text-slate-500">{u.email}</p>
-                        </td>
-                        <td className="py-3.5 px-6">
-                          <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                            {role}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-6">
-                          <span
-                            className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium border ${getStatusBadge(
-                              status
-                            )}`}
-                          >
-                            {status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-6 text-right space-x-2">
-                          {status !== 'APPROVED' && (
-                            <button
-                              onClick={() => updateUserStatus(u.id, 'APPROVED')}
-                              className="px-3 py-1 rounded-md text-xs font-medium bg-[#0F766E] text-white hover:bg-[#115E59] cursor-pointer"
-                            >
-                              Approve Access
-                            </button>
-                          )}
-                          {role !== 'ADMIN' && status !== 'SUSPENDED' && (
-                            <button
-                              onClick={() => updateUserStatus(u.id, 'SUSPENDED')}
-                              className="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-300 text-slate-600 hover:text-rose-700 hover:border-rose-200 cursor-pointer"
-                            >
-                              Suspend
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 2: SECURITY AUDIT LOGS */}
-      {activeTab === 'AUDIT' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              {[
-                { id: 'ALL', label: 'All Events' },
-                { id: 'EMERGENCY', label: 'Break-Glass Emergency Only' },
-              ].map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => setLogFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    logFilter === f.id
-                      ? 'bg-[#0F292E] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden md:inline font-mono text-xs text-slate-400">
+              {localStorage.getItem('email')}
+            </span>
             <button
-              onClick={fetchAuditLogs}
-              className="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+              type="button"
+              onClick={handleLogout}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/30 hover:bg-rose-500/25 transition-all cursor-pointer"
             >
-              Refresh Logs
+              Sign Out
             </button>
           </div>
-
-          {filteredLogs.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              No audit log entries found for this filter.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-6">Log ID</th>
-                    <th className="py-3 px-6">Action</th>
-                    <th className="py-3 px-6">Actor</th>
-                    <th className="py-3 px-6">Details</th>
-                    <th className="py-3 px-6">Timestamp</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredLogs.map((log) => {
-                    const isEmergency = (log.action || '').toUpperCase().includes('EMERGENCY');
-                    return (
-                      <tr key={log.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-6 font-mono text-xs text-slate-400">
-                          LOG-{log.id}
-                        </td>
-                        <td className="py-3 px-6">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded text-[11px] font-mono font-medium border ${
-                              isEmergency
-                                ? 'bg-orange-50 text-orange-900 border-orange-300'
-                                : 'bg-slate-100 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="py-3 px-6 font-mono text-xs text-slate-700">
-                          {log.actorEmail || log.performedBy || 'System'}
-                        </td>
-                        <td className="py-3 px-6 text-xs text-slate-600 max-w-md">
-                          {log.details || log.description || '—'}
-                        </td>
-                        <td className="py-3 px-6 font-mono text-xs text-slate-400">
-                          {log.timestamp?.replace('T', ' ').slice(0, 19) || 'Recent'}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
-      )}
-    </Layout>
+      </header>
+
+      <main className="relative z-10 max-w-6xl mx-auto px-6 py-8 space-y-8">
+        {message.text && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-medium ${
+              message.type === 'error'
+                ? 'bg-rose-500/10 border-rose-400/30 text-rose-300'
+                : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
+            }`}
+          >
+            {message.text}
+          </div>
+        )}
+
+        {/* Top Title + Analytics Overview */}
+        <section className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span className="font-mono text-xs text-violet-300 uppercase tracking-wider">
+                Hospital Compliance &amp; Access Control
+              </span>
+              <h1 className="text-3xl font-extrabold text-white mt-1">
+                System Governance &amp; Audit Analytics
+              </h1>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'approvals', label: `Approval Queue (${pendingUsers.length})` },
+                { id: 'directory', label: `All Accounts (${users.length})` },
+                { id: 'audits', label: `Audit Stream (${auditLogs.length})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === tab.id
+                      ? 'bg-violet-400 text-slate-950 shadow-lg shadow-violet-500/20'
+                      : 'bg-white/[0.04] text-slate-300 border border-white/10 hover:border-violet-400/40'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Analytical Telemetry Cards */}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="glass-tile rounded-2xl p-5 space-y-2">
+              <span className="font-mono text-[11px] text-amber-300">
+                PENDING VERIFICATION
+              </span>
+              <p className="text-3xl font-extrabold text-white font-mono">
+                {pendingUsers.length}
+              </p>
+              <p className="text-xs text-slate-400">
+                Accounts awaiting license or identity review
+              </p>
+            </div>
+
+            <div className="glass-tile rounded-2xl p-5 space-y-2">
+              <span className="font-mono text-[11px] text-cyan-300">
+                ACTIVE PHYSICIANS
+              </span>
+              <p className="text-3xl font-extrabold text-white font-mono">
+                {approvedDoctors.length}
+              </p>
+              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-cyan-400 rounded-full"
+                  style={{ width: `${doctorShare}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="glass-tile rounded-2xl p-5 space-y-2">
+              <span className="font-mono text-[11px] text-teal-300">
+                VERIFIED PATIENTS
+              </span>
+              <p className="text-3xl font-extrabold text-white font-mono">
+                {approvedPatients.length}
+              </p>
+              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-teal-400 rounded-full"
+                  style={{ width: `${patientShare}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="glass-tile rounded-2xl p-5 space-y-2">
+              <span className="font-mono text-[11px] text-rose-300">
+                BREAK-GLASS ALERTS
+              </span>
+              <p className="text-3xl font-extrabold text-white font-mono">
+                {emergencyAudits.length}
+              </p>
+              <p className="text-xs text-slate-400">
+                Emergency chart overrides logged
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {loading ? (
+          <div className="glass-tile rounded-2xl p-10 text-center font-mono text-xs text-slate-400">
+            Synchronizing governance database...
+          </div>
+        ) : (
+          <>
+            {/* TAB 1: PENDING VERIFICATION QUEUE */}
+            {activeTab === 'approvals' && (
+              <section className="space-y-4">
+                <h2 className="text-lg font-bold text-white">
+                  Pending Credential &amp; Account Approvals
+                </h2>
+
+                {pendingUsers.length === 0 ? (
+                  <div className="glass-tile rounded-2xl p-8 text-center text-xs text-slate-400">
+                    All physician and patient registrations have been reviewed.
+                  </div>
+                ) : (
+                  <div className="grid md:grid-cols-2 gap-5">
+                    {pendingUsers.map((u) => (
+                      <div
+                        key={u.id}
+                        className="glass-tile rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between font-mono text-[11px]">
+                            <span
+                              className={`px-2.5 py-0.5 rounded font-bold ${
+                                u.role === 'DOCTOR'
+                                  ? 'bg-cyan-500/15 text-cyan-300'
+                                  : 'bg-teal-500/15 text-teal-300'
+                              }`}
+                            >
+                              {u.role}
+                            </span>
+                            <span className="text-amber-300">STATUS: PENDING</span>
+                          </div>
+                          <h3 className="text-base font-bold text-white pt-1">
+                            {u.fullName}
+                          </h3>
+                          <p className="text-xs text-slate-400">{u.email}</p>
+                          {u.licenseNumber && (
+                            <p className="font-mono text-xs text-violet-300 pt-1">
+                              License ID: {u.licenseNumber} · {u.specialization}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2.5 pt-3 border-t border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(u.id, 'APPROVED')}
+                            className="flex-1 py-2 rounded-xl text-xs font-bold bg-emerald-400 text-slate-950 hover:brightness-110 transition-all cursor-pointer"
+                          >
+                            Approve Account
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(u.id, 'SUSPENDED')}
+                            className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/30 hover:bg-rose-500/25 transition-all cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* TAB 2: COMPLETE USER DIRECTORY */}
+            {activeTab === 'directory' && (
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-lg font-bold text-white">
+                    Registered Clinical &amp; Patient Accounts
+                  </h2>
+
+                  <div className="flex gap-2">
+                    {['ALL', 'DOCTOR', 'PATIENT', 'ADMIN'].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setRoleFilter(r)}
+                        className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-semibold cursor-pointer ${
+                          roleFilter === r
+                            ? 'bg-violet-400 text-slate-950'
+                            : 'bg-white/[0.04] text-slate-300 border border-white/10'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-2xl border border-white/10 bg-slate-900/60">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-white/10 font-mono text-[11px] text-slate-400 uppercase">
+                        <th className="py-3.5 px-4">Name</th>
+                        <th className="py-3.5 px-4">Role</th>
+                        <th className="py-3.5 px-4">Identifier / Dept</th>
+                        <th className="py-3.5 px-4">Status</th>
+                        <th className="py-3.5 px-4 text-right">Governance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {filteredUsers.map((u) => (
+                        <tr key={u.id} className="hover:bg-white/[0.02]">
+                          <td className="py-3.5 px-4">
+                            <p className="font-semibold text-white">{u.fullName}</p>
+                            <p className="text-[11px] text-slate-400">{u.email}</p>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-[11px] text-cyan-300">
+                            {u.role}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-[11px] text-slate-300">
+                            {u.patientCode || u.specialization || 'System Admin'}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`font-mono text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                u.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-300'
+                                  : u.status === 'PENDING'
+                                  ? 'bg-amber-500/15 text-amber-300'
+                                  : 'bg-rose-500/15 text-rose-300'
+                              }`}
+                            >
+                              {u.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right">
+                            {u.role !== 'ADMIN' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleStatusChange(
+                                    u.id,
+                                    u.status === 'APPROVED' ? 'SUSPENDED' : 'APPROVED'
+                                  )
+                                }
+                                className="px-3 py-1 rounded-lg font-mono text-[11px] bg-white/[0.06] hover:bg-violet-400 text-slate-200 hover:text-slate-950 transition-all cursor-pointer"
+                              >
+                                {u.status === 'APPROVED' ? 'Suspend' : 'Approve'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* TAB 3: IMMUTABLE AUDIT LOGS */}
+            {activeTab === 'audits' && (
+              <section className="space-y-4">
+                <div>
+                  <h2 className="text-lg font-bold text-white">
+                    Immutable Clinical Audit Trail
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Every chart access grant, record update, and emergency break-glass override is recorded permanently.
+                  </p>
+                </div>
+
+                {auditLogs.length === 0 ? (
+                  <div className="glass-tile rounded-2xl p-8 text-center text-xs text-slate-400">
+                    No audit events logged yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {auditLogs.map((log) => {
+                      const actionText = log.action || log.eventType || 'SYSTEM_EVENT';
+                      const isEmergency = actionText.toUpperCase().includes('EMERGENCY');
+
+                      return (
+                        <div
+                          key={log.id}
+                          className={`rounded-2xl p-4 border flex flex-wrap items-center justify-between gap-3 ${
+                            isEmergency
+                              ? 'bg-amber-500/10 border-amber-400/40'
+                              : 'bg-slate-900/65 border-white/10'
+                          }`}
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2.5 font-mono text-xs">
+                              <span
+                                className={`font-bold ${
+                                  isEmergency ? 'text-amber-300' : 'text-teal-300'
+                                }`}
+                              >
+                                {actionText}
+                              </span>
+                              <span className="text-slate-500">· LOG-{log.id}</span>
+                            </div>
+                            <p className="text-xs text-slate-300">
+                              {log.details || log.description || 'Authorized system operation'}
+                            </p>
+                          </div>
+
+                          <div className="text-right font-mono text-[11px] text-slate-400">
+                            <p>{log.actorEmail || log.performedBy || 'System'}</p>
+                            <p>
+                              {log.timestamp || log.createdAt
+                                ? new Date(log.timestamp || log.createdAt).toLocaleString()
+                                : 'Recorded'}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </main>
+    </div>
   );
 }
