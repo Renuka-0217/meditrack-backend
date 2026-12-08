@@ -57,7 +57,7 @@ export default function Login() {
         }
 
         setSuccessMsg(
-          'Account registered! Status is PENDING until an administrator approves your account.'
+          'Account created! Your profile is pending quick hospital approval before first sign-in.'
         );
         setIsRegister(false);
       } else {
@@ -69,12 +69,17 @@ export default function Login() {
 
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(data.message || data.error || 'Invalid credentials or account pending approval');
+          throw new Error(
+            data.message || data.error || 'Invalid credentials or account pending approval'
+          );
         }
 
         localStorage.setItem('token', data.token);
         localStorage.setItem('role', data.role);
         localStorage.setItem('email', data.email || email);
+        if (data.fullName) {
+          localStorage.setItem('fullName', data.fullName);
+        }
 
         if (data.role === 'ADMIN') navigate('/admin');
         else if (data.role === 'DOCTOR') navigate('/doctor');
@@ -99,14 +104,19 @@ export default function Login() {
           <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-teal-400 via-emerald-400 to-cyan-300 text-slate-950 font-mono text-xs font-extrabold flex items-center justify-center shadow-lg shadow-teal-500/25 group-hover:rotate-6 transition-transform">
             MT
           </div>
-          <span className="font-bold tracking-tight text-white text-base">
-            MediTrack
-          </span>
+          <div>
+            <span className="font-bold tracking-tight text-white text-base block leading-none">
+              MediTrack
+            </span>
+            <span className="font-mono text-[10px] text-teal-300/80">
+              Connected Care Portal
+            </span>
+          </div>
         </Link>
 
         <Link
           to="/"
-          className="text-xs font-medium text-slate-400 hover:text-teal-300 transition-colors"
+          className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:text-teal-300 bg-white/[0.04] border border-white/10 hover:border-teal-400/35 transition-all"
         >
           ← Back to Home
         </Link>
@@ -114,38 +124,84 @@ export default function Login() {
 
       {/* Main Split Card */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-8">
-        <div className="max-w-4xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden border border-white/10 bg-slate-900/65 backdrop-blur-xl shadow-2xl reveal-1">
-          {/* Left 5 Cols: Brand & Security Context */}
-          <div className="lg:col-span-5 p-8 bg-gradient-to-br from-slate-900 via-[#0B1726] to-slate-950 border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col justify-between">
-            <div className="space-y-4">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 border border-teal-400/25 font-mono text-[11px] text-teal-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                ZERO-TRUST CLINICAL ACCESS
+        <div className="max-w-4xl w-full grid lg:grid-cols-12 rounded-3xl overflow-hidden border border-white/10 bg-[#0B1120]/90 backdrop-blur-xl shadow-2xl">
+          {/* Left 5 Cols: Warm, Catchy Healthcare Welcome */}
+          <div className="lg:col-span-5 p-8 bg-gradient-to-br from-[#0E1B2E] via-[#0B1523] to-[#070B14] border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col justify-between relative overflow-hidden">
+            <div className="pointer-events-none -bottom-16 -right-16 absolute w-52 h-52 rounded-full bg-teal-400/10 blur-2xl" />
+
+            <div className="space-y-4 relative z-10">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/15 border border-teal-400/30 text-[11px] font-semibold text-teal-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                {isRegister ? 'JOIN MEDITRACK TODAY' : 'YOUR HEALTH, YOUR CONTROL'}
               </span>
 
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white leading-snug">
-                {isRegister
-                  ? 'Create your verified MediTrack account.'
-                  : 'Welcome back to your clinical workspace.'}
+                {isRegister ? (
+                  <>
+                    Start your{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-300 via-emerald-300 to-cyan-300">
+                      connected health journey.
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    Smarter care,{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-300 via-emerald-300 to-cyan-300">
+                      right at your fingertips.
+                    </span>
+                  </>
+                )}
               </h1>
 
-              <p className="text-xs text-slate-400 leading-relaxed">
-                Role-isolated JWT sessions ensure patients, physicians, and hospital administrators only access authorized records.
+              <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
+                {isRegister
+                  ? 'Get your personal Digital Health Pass, book verified specialists in seconds, and keep every prescription organized in one place.'
+                  : 'Access your prescriptions, book appointments effortlessly, and share records only with doctors you trust.'}
               </p>
             </div>
 
-            <div className="mt-8 pt-6 border-t border-white/10 space-y-3 text-xs">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Session Security</span>
-                <span className="font-mono text-teal-300">JWT Bearer</span>
+            {/* Catchy Feature Highlights */}
+            <div className="mt-8 pt-6 border-t border-white/10 space-y-3.5 relative z-10">
+              <div className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-lg bg-teal-400/15 border border-teal-400/30 text-teal-300 flex items-center justify-center text-xs shrink-0 mt-0.5">
+                  ✦
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-white">
+                    Instant Appointment Booking
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Connect with verified doctors without waiting in queues.
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>Account Governance</span>
-                <span className="font-mono text-cyan-300">Admin Verified</span>
+
+              <div className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-lg bg-cyan-400/15 border border-cyan-400/30 text-cyan-300 flex items-center justify-center text-xs shrink-0 mt-0.5">
+                  ◈
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-white">
+                    100% Patient-Approved Privacy
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    You decide which doctor views your medical history.
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-slate-400">
-                <span>EHR Audit Trail</span>
-                <span className="font-mono text-emerald-300">Active</span>
+
+              <div className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-lg bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center text-xs shrink-0 mt-0.5">
+                  ✓
+                </span>
+                <div>
+                  <p className="text-xs font-semibold text-white">
+                    Digital Health Pass &amp; Prescriptions
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Download visit summaries and track wellness anytime.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -162,7 +218,7 @@ export default function Login() {
                 }}
                 className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   !isRegister
-                    ? 'bg-teal-400 text-slate-950 shadow'
+                    ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 shadow'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
@@ -176,11 +232,11 @@ export default function Login() {
                 }}
                 className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isRegister
-                    ? 'bg-teal-400 text-slate-950 shadow'
+                    ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 shadow'
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Register Account
+                Create Account
               </button>
             </div>
 
@@ -202,21 +258,24 @@ export default function Login() {
                   {/* Role Selector */}
                   <div>
                     <label className="block font-mono text-[11px] text-slate-400 uppercase mb-1.5">
-                      Select Account Role
+                      I am joining as a
                     </label>
                     <div className="grid grid-cols-2 gap-2.5">
-                      {['PATIENT', 'DOCTOR'].map((r) => (
+                      {[
+                        { id: 'PATIENT', label: 'Patient' },
+                        { id: 'DOCTOR', label: 'Doctor' },
+                      ].map((r) => (
                         <button
-                          key={r}
+                          key={r.id}
                           type="button"
-                          onClick={() => setRole(r)}
-                          className={`py-2.5 rounded-xl text-xs font-mono font-bold border transition-all cursor-pointer ${
-                            role === r
+                          onClick={() => setRole(r.id)}
+                          className={`py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                            role === r.id
                               ? 'bg-cyan-400/15 border-cyan-400 text-cyan-300'
                               : 'bg-white/[0.03] border-white/10 text-slate-400 hover:border-white/25'
                           }`}
                         >
-                          {r}
+                          {r.label}
                         </button>
                       ))}
                     </div>
@@ -232,7 +291,9 @@ export default function Login() {
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Dr. Ananya Deshmukh"
+                        placeholder={
+                          role === 'DOCTOR' ? 'Dr. Ananya Deshmukh' : 'Renuka Agarkar'
+                        }
                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
                       />
                     </div>
@@ -309,7 +370,7 @@ export default function Login() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@meditrack.org"
+                  placeholder="you@example.com"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-teal-400"
                 />
               </div>
@@ -334,10 +395,10 @@ export default function Login() {
                 className="w-full py-3 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-teal-400 via-emerald-400 to-cyan-400 text-slate-950 hover:brightness-110 shadow-lg shadow-teal-500/20 transition-all cursor-pointer disabled:opacity-50 mt-2"
               >
                 {loading
-                  ? 'Authenticating...'
+                  ? 'Signing you in...'
                   : isRegister
-                  ? 'Submit Registration →'
-                  : 'Sign In to Workspace →'}
+                  ? 'Create My Health Account →'
+                  : 'Continue to My Portal →'}
               </button>
             </form>
           </div>

@@ -82,7 +82,7 @@ const TRIAGE_OPTIONS = [
     recommendedDept: 'Cardiology',
     urgency: 'Priority Visit',
     waitTime: '~15 mins',
-    prepNote: 'Bring any past ECG or blood pressure readings for a quicker checkup.',
+    prepNote: 'Bring any past heart checkup or blood pressure notes for a quicker visit.',
   },
   {
     symptom: 'Fever, Tiredness or Routine Health Checkup',
@@ -110,19 +110,19 @@ const TRIAGE_OPTIONS = [
 const FAQS = [
   {
     q: 'How does MediTrack keep my medical records private?',
-    a: 'Your health records stay locked by default. Only doctors whom you personally approve using your MediTrack ID can view your past prescriptions and diagnosis notes.',
+    a: 'Your health records stay locked by default. Only doctors whom you personally approve using your MediTrack ID can view your past prescriptions and visit notes.',
   },
   {
     q: 'What if I need urgent medical care in an emergency?',
-    a: 'During a medical emergency, an approved hospital doctor can unlock your vital health summary right away to treat you safely, and the system immediately notifies the hospital admin.',
+    a: 'During a medical emergency, an approved hospital doctor can unlock your vital health summary right away to treat you safely, and the system immediately notifies the hospital team.',
   },
   {
     q: 'Can I remove a doctor’s access after my checkup is over?',
-    a: 'Yes! Inside your Patient Dashboard, you can see every doctor who has access to your records and turn off their access with a single click anytime.',
+    a: 'Yes! Inside your Patient Portal, you can see every doctor who has access to your records and turn off their access with a single click anytime.',
   },
   {
     q: 'Are all doctors on MediTrack verified?',
-    a: 'Yes. Every new doctor account is checked and approved by the hospital administrator before they can accept appointments or treat patients.',
+    a: 'Yes. Every new doctor account is checked and approved by the hospital team before they can accept appointments or treat patients.',
   },
 ];
 
@@ -135,7 +135,7 @@ export default function Home() {
   // Triage State
   const [selectedTriage, setSelectedTriage] = useState(0);
 
-  // Interactive BMI & Heart Zone Calculator State
+  // Interactive BMI & Fitness Calculator State
   const [heightCm, setHeightCm] = useState(170);
   const [weightKg, setWeightKg] = useState(65);
 
@@ -170,8 +170,8 @@ export default function Home() {
       : bmi < 25
       ? { label: 'Healthy Weight', color: 'text-emerald-300', tip: 'Great balance! Keep up regular walks and hydration.' }
       : bmi < 30
-      ? { label: 'Slightly Overweight', color: 'text-amber-300', tip: 'Light daily cardio and mindful portions can help.' }
-      : { label: 'High BMI Range', color: 'text-rose-300', tip: 'Consider booking a routine wellness checkup with a physician.' };
+      ? { label: 'Slightly Overweight', color: 'text-amber-300', tip: 'Light daily walks and mindful portions can help.' }
+      : { label: 'High Range', color: 'text-rose-300', tip: 'Consider booking a routine wellness checkup with a doctor.' };
 
   const departments = ['ALL', 'Cardiology', 'General Medicine', 'Neurology', 'Orthopedics'];
   const visibleSpecialists =
@@ -228,7 +228,7 @@ export default function Home() {
                   to={dashboardPath}
                   className="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-teal-400 to-emerald-400 text-slate-950 hover:brightness-110 shadow-lg shadow-teal-500/20 transition-all active:scale-95"
                 >
-                  Open Dashboard →
+                  Open My Portal →
                 </Link>
                 <button
                   type="button"
@@ -265,7 +265,7 @@ export default function Home() {
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
               <span className="font-mono text-[11px] text-teal-300 tracking-wide">
-                Real-Time Patient-Centric Health Records
+                Everyday Care &amp; Digital Health Records
               </span>
             </div>
 
@@ -280,7 +280,6 @@ export default function Home() {
               Book doctor appointments in seconds, carry a digital Health Pass everywhere, and keep all your prescriptions organized safely.
             </p>
 
-            {/* Multiple Action Buttons Instead of Just Sign In */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/login?mode=register"
@@ -357,7 +356,7 @@ export default function Home() {
           </div>
         </section>
 
-        {/* 2. INTERACTIVE HEALTH PLAYGROUND (FUN TOOLS ON THE HOMEPAGE!) */}
+        {/* 2. INTERACTIVE HEALTH PLAYGROUND */}
         <section id="interactive" className="space-y-6 reveal-3">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -369,7 +368,6 @@ export default function Home() {
               </h2>
             </div>
 
-            {/* 3 Fun Interactive Tabs */}
             <div className="flex flex-wrap gap-2">
               {[
                 { id: 'triage', label: '1. Symptom & Doctor Finder' },
@@ -463,7 +461,7 @@ export default function Home() {
                     SLIDE TO CALCULATE LIVE
                   </span>
                   <h3 className="text-xl font-bold text-white mt-1">
-                    Instant Body Mass Index (BMI) Checker
+                    Instant Body Balance (BMI) Checker
                   </h3>
                 </div>
 
@@ -683,25 +681,25 @@ export default function Home() {
                 <div className="h-44 overflow-hidden relative">
                   <img
                     src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80"
-                    alt="Hospital admin"
+                    alt="Hospital team"
                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-transparent to-transparent" />
                   <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold bg-violet-400 text-slate-950">
-                    ADMIN PORTAL
+                    HOSPITAL TEAM
                   </span>
                 </div>
                 <div className="p-5">
                   <h3 className="text-base font-bold text-white group-hover:text-violet-300 transition-colors">
-                    For Hospital Admins
+                    For Hospital Staff
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    Verify doctor licenses, approve new accounts &amp; keep the hospital running smoothly.
+                    Verify doctor profiles, approve new accounts &amp; keep care running smoothly.
                   </p>
                 </div>
               </div>
               <div className="px-5 pb-5 flex items-center justify-between text-xs font-semibold text-violet-300">
-                <span>Open Admin Portal</span>
+                <span>Open Hospital Portal</span>
                 <span className="group-hover:translate-x-1.5 transition-transform">→</span>
               </div>
             </Link>
@@ -831,7 +829,7 @@ export default function Home() {
               <span className="font-bold text-white text-sm">MediTrack</span>
             </div>
             <p className="text-xs text-slate-500">
-              Your health story. One connected place. · Real-Time Patient-Centric Record Tracking
+              Your health story. One connected place. · Simple, Safe Digital Care
             </p>
           </div>
 
@@ -843,11 +841,11 @@ export default function Home() {
               Doctor Portal
             </Link>
             <Link to="/login" className="hover:text-violet-300 transition-colors">
-              Admin Portal
+              Hospital Portal
             </Link>
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 font-mono text-[11px] text-emerald-300">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              System Online
+              Ready &amp; Online
             </span>
           </div>
         </div>
