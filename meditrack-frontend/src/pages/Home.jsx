@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import LivingTimeline from '../components/LivingTimeline';
 import PatientIdCard from '../components/PatientIdCard';
+import AiHealthAssistant from '../components/AiHealthAssistant';
 
 const SAMPLE_TIMELINE = [
   {
@@ -126,6 +127,8 @@ const FAQS = [
 ];
 
 export default function Home() {
+  const navigate = useNavigate();
+
   // Interactive Playground Tabs on Homepage
   const [playgroundTab, setPlaygroundTab] = useState('triage'); // triage | bmi | hydration
 
@@ -152,6 +155,11 @@ export default function Home() {
       : role === 'PATIENT'
       ? '/patient'
       : null;
+
+  const handleSignOut = () => {
+    localStorage.clear();
+    navigate('/login');
+  };
 
   // Live BMI Calculation
   const heightM = heightCm / 100;
@@ -215,12 +223,21 @@ export default function Home() {
 
           <div className="flex items-center gap-3">
             {dashboardPath ? (
-              <Link
-                to={dashboardPath}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-teal-400 to-emerald-400 text-slate-950 hover:brightness-110 shadow-lg shadow-teal-500/20 transition-all active:scale-95"
-              >
-                Open Dashboard →
-              </Link>
+              <>
+                <Link
+                  to={dashboardPath}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-teal-400 to-emerald-400 text-slate-950 hover:brightness-110 shadow-lg shadow-teal-500/20 transition-all active:scale-95"
+                >
+                  Open Dashboard →
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 border border-rose-400/30 transition-all cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              </>
             ) : (
               <>
                 <Link
@@ -835,6 +852,9 @@ export default function Home() {
           </div>
         </div>
       </footer>
+
+      {/* Public Website Assistant for Visitors */}
+      <AiHealthAssistant mode="public" />
     </div>
   );
 }
