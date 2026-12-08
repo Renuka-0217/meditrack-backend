@@ -4,6 +4,7 @@ import com.meditrack.entity.AccountStatus;
 import com.meditrack.entity.Role;
 import com.meditrack.service.AdminService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -38,11 +39,20 @@ public class AdminController {
     public ResponseEntity<?> updateUserStatus(
             @PathVariable Long userId,
             @RequestParam AccountStatus status,
-            @RequestHeader(value = "X-User-Email", required = false) String adminEmail) {
+            @RequestHeader(value = "X-User-Email", required = false) String adminEmail,
+            Authentication authentication) {
         try {
-            return ResponseEntity.ok(adminService.updateAccountStatus(userId, status, adminEmail));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            String resolvedAdminEmail = (adminEmail != null && !adminEmail.isBlank())
+                    ? adminEmail
+                    : (authentication != null && authentication.getName() != null
+                        ? authentication.getName()
+                        : "admin@meditrack.com");
+
+            return ResponseEntity.ok(adminService.updateAccountStatus(userId, status, resolvedAdminEmail));
+        } catch (Exception e) {
+            e.printStackTrace();
+            String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            return ResponseEntity.badRequest().body(Map.of("error", msg));
         }
     }
 

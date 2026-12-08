@@ -46,11 +46,40 @@ public class DoctorService {
         List<RecordAccess> activeAccess = recordAccessRepository.findByDoctorAndStatusIn(
                 doctor, List.of(AccessStatus.GRANTED, AccessStatus.EMERGENCY)
         );
+        List<RecordAccess> allAccess = recordAccessRepository.findByDoctorAndStatusIn(
+                doctor, List.of(AccessStatus.PENDING, AccessStatus.GRANTED, AccessStatus.EMERGENCY)
+        );
 
         Map<String, Object> res = new HashMap<>();
         res.put("doctor", doctor);
         res.put("authorizedPatientsCount", activeAccess.size());
         res.put("authorizedPatients", activeAccess);
+        res.put("patientRequests", allAccess);
+        return res;
+    }
+
+    public Map<String, Object> approvePatientRequest(String doctorEmail, Long accessId) {
+        Doctor doctor = getDoctorByEmail(doctorEmail);
+        RecordAccess access = recordAccessRepository.findById(accessId)
+                .orElseThrow(() -> new RuntimeException("Request not found"));
+
+        if (!access.getDoctor().getId().equals(doctor.getId())) {
+            throw new RuntimeException("Unauthorized to accept this request");
+        }
+
+        access.setStatus(AccessStatus.GRANTED);
+        recordAccessRepository.save(access);
+
+        auditLogRepository.save(new AuditLog(
+                doctorEmail,
+                "DOCTOR",
+                "PATIENT_REQUEST_ACCEPTED",
+                "Accepted consultation/chart request for patient: " + access.getPatient().getPatientCode()
+        ));
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("message", "Patient request accepted! You can now open their clinical chart.");
+        res.put("status", access.getStatus());
         return res;
     }
 

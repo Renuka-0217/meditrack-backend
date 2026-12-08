@@ -28,6 +28,15 @@ public class DoctorController {
         }
     }
 
+    @PutMapping("/access/{accessId}/approve")
+    public ResponseEntity<?> approvePatientRequest(Authentication auth, @PathVariable Long accessId) {
+        try {
+            return ResponseEntity.ok(doctorService.approvePatientRequest(auth.getName(), accessId));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @GetMapping("/patients/search")
     public ResponseEntity<?> searchPatient(@RequestParam String patientCode) {
         try {
