@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import LivingTimeline from '../components/LivingTimeline';
@@ -19,12 +19,60 @@ const formatDoctorName = (name) => {
   return clean.toLowerCase().startsWith('dr.') ? clean : `Dr. ${clean}`;
 };
 
+const getLocalDateKey = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const extractDateKey = (rawValue) => {
+  if (!rawValue) return '';
+  const str = String(rawValue).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
+  const parsed = new Date(str);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return getLocalDateKey(parsed);
+};
+
+const matchesPeriodFilter = (rawValue, filterMode, specificDate) => {
+  if (filterMode === 'ALL') return true;
+  const dateKey = extractDateKey(rawValue);
+  if (!dateKey) return false;
+
+  const now = new Date();
+  const todayKey = getLocalDateKey(now);
+
+  const yesterdayObj = new Date(now);
+  yesterdayObj.setDate(now.getDate() - 1);
+  const yesterdayKey = getLocalDateKey(yesterdayObj);
+
+  if (filterMode === 'TODAY') return dateKey === todayKey;
+  if (filterMode === 'YESTERDAY') return dateKey === yesterdayKey;
+  if (filterMode === 'DATE') return specificDate ? dateKey === specificDate : true;
+
+  if (filterMode === 'WEEK') {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const itemDate = new Date(y, m - 1, d);
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    return itemDate >= sevenDaysAgo && itemDate <= endOfToday;
+  }
+
+  return true;
+};
+
 export default function DoctorDashboard() {
   const navigate = useNavigate();
-  const token = localStorage.getItem('token');
 
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [authorizedList, setAuthorizedList] = useState([]);
+  const [queueSearch, setQueueSearch] = useState('');
   const [activeTab, setActiveTab] = useState('queue'); // queue | lookup
   const [patientCode, setPatientCode] = useState('');
   const [emergencyReason, setEmergencyReason] = useState('');
@@ -32,6 +80,10 @@ export default function DoctorDashboard() {
 
   const [patientData, setPatientData] = useState(null);
   const [patientRecords, setPatientRecords] = useState([]);
+  const [historyFilter, setHistoryFilter] = useState('ALL'); // ALL | TODAY | YESTERDAY | WEEK | DATE
+  const [historyCustomDate, setHistoryCustomDate] = useState(() =>
+    getLocalDateKey(new Date())
+  );
   const [accessType, setAccessType] = useState(''); // GRANTED | EMERGENCY | PENDING | RESTRICTED
   const [recordSaved, setRecordSaved] = useState(false);
 
@@ -44,19 +96,26 @@ export default function DoctorDashboard() {
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  const authHeaders = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token}`,
+  const getAuthHeaders = () => {
+    const currentToken = localStorage.getItem('token');
+    return {
+      token: currentToken,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${currentToken}`,
+      },
+    };
   };
 
-  const fetchDoctorDashboard = async () => {
-    if (!token) {
+  const fetchDoctorDashboard = useCallback(async () => {
+    const { token: currentToken, headers } = getAuthHeaders();
+    if (!currentToken) {
       navigate('/login');
       return;
     }
 
     try {
-      const res = await fetch(`${API}/dashboard`, { headers: authHeaders });
+      const res = await fetch(`${API}/dashboard`, { headers });
       if (res.status === 401 || res.status === 403) {
         localStorage.clear();
         navigate('/login');
@@ -65,7 +124,7 @@ export default function DoctorDashboard() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Unable to load physician workspace.');
+        throw new Error(data.error || 'Unable to load doctor workspace.');
       }
 
       setDoctorProfile(data.doctor || null);
@@ -76,18 +135,82 @@ export default function DoctorDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [navigate]);
 
   useEffect(() => {
     fetchDoctorDashboard();
-  }, []);
+  }, [fetchDoctorDashboard]);
+
+  const openPatientChart = useCallback(
+    async (codeToLoad, preserveSavedState = false) => {
+      const cleanCode = String(codeToLoad || patientCode).trim();
+      if (!cleanCode) return;
+
+      const { token: currentToken, headers } = getAuthHeaders();
+      if (!currentToken) {
+        navigate('/login');
+        return;
+      }
+
+      setLookupLoading(true);
+      if (!preserveSavedState) {
+        setMessage({ type: '', text: '' });
+        setRecordSaved(false);
+      }
+      setPatientData(null);
+      setPatientRecords([]);
+      setAccessType('');
+
+      try {
+        const searchRes = await fetch(
+          `${API}/patients/search?patientCode=${encodeURIComponent(cleanCode)}`,
+          { headers }
+        );
+        const summary = await searchRes.json().catch(() => ({}));
+        if (!searchRes.ok) {
+          throw new Error(summary.error || `No patient found with ID: ${cleanCode}`);
+        }
+        setPatientData(summary);
+
+        const recRes = await fetch(
+          `${API}/patients/${encodeURIComponent(cleanCode)}/records`,
+          { headers }
+        );
+        const recData = await recRes.json().catch(() => ({}));
+
+        if (recRes.ok) {
+          setPatientRecords(Array.isArray(recData.records) ? recData.records : []);
+          setAccessType(recData.accessMode || 'GRANTED');
+        } else {
+          setAccessType('RESTRICTED');
+          setMessage({
+            type: 'warning',
+            text:
+              recData.error ||
+              'Access restricted: Request patient consent or use Emergency Access.',
+          });
+        }
+      } catch (err) {
+        setMessage({ type: 'error', text: err.message });
+      } finally {
+        setLookupLoading(false);
+      }
+    },
+    [navigate, patientCode]
+  );
 
   const handleAcceptRequest = async (accessId, code) => {
+    const { token: currentToken, headers } = getAuthHeaders();
+    if (!currentToken) {
+      navigate('/login');
+      return;
+    }
+
     setMessage({ type: '', text: '' });
     try {
       const res = await fetch(`${API}/access/${accessId}/approve`, {
         method: 'PUT',
-        headers: authHeaders,
+        headers,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -109,64 +232,21 @@ export default function DoctorDashboard() {
     }
   };
 
-  const openPatientChart = async (codeToLoad, preserveSavedState = false) => {
-    const cleanCode = (codeToLoad || patientCode).trim();
-    if (!cleanCode) return;
-
-    setLookupLoading(true);
-    if (!preserveSavedState) {
-      setMessage({ type: '', text: '' });
-      setRecordSaved(false);
-    }
-    setPatientData(null);
-    setPatientRecords([]);
-    setAccessType('');
-
-    try {
-      const searchRes = await fetch(
-        `${API}/patients/search?patientCode=${encodeURIComponent(cleanCode)}`,
-        { headers: authHeaders }
-      );
-      const summary = await searchRes.json().catch(() => ({}));
-      if (!searchRes.ok) {
-        throw new Error(summary.error || `No patient found with ID: ${cleanCode}`);
-      }
-      setPatientData(summary);
-
-      const recRes = await fetch(
-        `${API}/patients/${encodeURIComponent(cleanCode)}/records`,
-        { headers: authHeaders }
-      );
-      const recData = await recRes.json().catch(() => ({}));
-
-      if (recRes.ok) {
-        setPatientRecords(Array.isArray(recData.records) ? recData.records : []);
-        setAccessType(recData.accessMode || 'GRANTED');
-      } else {
-        setAccessType('RESTRICTED');
-        setMessage({
-          type: 'warning',
-          text:
-            recData.error ||
-            'Access restricted: Request patient consent or use Break-Glass Emergency Access.',
-        });
-      }
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message });
-    } finally {
-      setLookupLoading(false);
-    }
-  };
-
   const handleRequestAccess = async (isEmergency = false) => {
-    const cleanCode = (patientData?.patientCode || patientCode).trim();
+    const cleanCode = String(patientData?.patientCode || patientCode).trim();
     if (!cleanCode) return;
+
+    const { token: currentToken, headers } = getAuthHeaders();
+    if (!currentToken) {
+      navigate('/login');
+      return;
+    }
 
     if (isEmergency && !emergencyReason.trim()) {
       setShowEmergencyPrompt(true);
       setMessage({
         type: 'warning',
-        text: 'Enter a clinical emergency reason before activating Break-Glass override.',
+        text: 'Enter an emergency reason before activating Emergency Override.',
       });
       return;
     }
@@ -176,11 +256,11 @@ export default function DoctorDashboard() {
     try {
       const res = await fetch(`${API}/access/request`, {
         method: 'POST',
-        headers: authHeaders,
+        headers,
         body: JSON.stringify({
           patientCode: cleanCode,
           emergency: isEmergency,
-          reason: isEmergency ? emergencyReason.trim() : 'Routine clinical consultation',
+          reason: isEmergency ? emergencyReason.trim() : 'Routine patient consultation',
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -210,13 +290,19 @@ export default function DoctorDashboard() {
 
   const handleAddRecord = async (e) => {
     e.preventDefault();
-    const cleanCode = (patientData?.patientCode || patientCode).trim();
+    const cleanCode = String(patientData?.patientCode || patientCode).trim();
     if (!cleanCode) return;
+
+    const { token: currentToken, headers } = getAuthHeaders();
+    if (!currentToken) {
+      navigate('/login');
+      return;
+    }
 
     try {
       const res = await fetch(`${API}/records`, {
         method: 'POST',
-        headers: authHeaders,
+        headers,
         body: JSON.stringify({
           patientCode: cleanCode,
           diagnosis,
@@ -234,7 +320,7 @@ export default function DoctorDashboard() {
       setRecordSaved(true);
       setMessage({
         type: 'success',
-        text: 'Clinical note & prescription synced to patient vault.',
+        text: 'Clinical note & prescription saved to patient records.',
       });
       await openPatientChart(cleanCode, true);
     } catch (err) {
@@ -253,7 +339,7 @@ export default function DoctorDashboard() {
   };
 
   const handleDownloadPatientPdf = async () => {
-    const ids = patientRecords.map((rec) => rec.id).filter(Boolean);
+    const ids = filteredPatientRecords.map((rec) => rec.id).filter(Boolean);
     if (ids.length === 0) {
       setMessage({ type: 'error', text: 'No patient records available to export as PDF.' });
       return;
@@ -285,7 +371,32 @@ export default function DoctorDashboard() {
   ).length;
   const canWriteRecords = accessType === 'GRANTED' || accessType === 'EMERGENCY';
 
-  const timelineEvents = patientRecords.map((rec) => {
+  const normalizedQueueSearch = queueSearch.trim().toLowerCase();
+  const filteredQueueList = authorizedList.filter((item) => {
+    if (!normalizedQueueSearch) return true;
+    const pat = item.patient || {};
+    const haystack = [
+      pat.user?.fullName,
+      pat.fullName,
+      pat.patientCode,
+      pat.bloodGroup,
+      item.status,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(normalizedQueueSearch);
+  });
+
+  const filteredPatientRecords = patientRecords.filter((rec) =>
+    matchesPeriodFilter(
+      rec.visitDate || rec.createdAt,
+      historyFilter,
+      historyCustomDate
+    )
+  );
+
+  const timelineEvents = filteredPatientRecords.map((rec) => {
     const formattedLoggedBy = formatDoctorName(rec.doctor?.user?.fullName);
     return {
       id: `doc-rec-${rec.id}`,
@@ -294,15 +405,15 @@ export default function DoctorDashboard() {
         ? new Date(rec.visitDate).toLocaleDateString()
         : rec.createdAt
         ? new Date(rec.createdAt).toLocaleDateString()
-        : 'Clinical Note',
+        : 'Visit Note',
       code: `REC-${rec.id}`,
-      title: rec.diagnosis || 'Clinical Diagnosis',
+      title: rec.diagnosis || 'Visit Diagnosis',
       subtitle: formattedLoggedBy
         ? `Logged by ${formattedLoggedBy}`
-        : 'Authorized EHR Record',
+        : 'Authorized Care Record',
       details: rec.symptoms || 'No symptoms recorded.',
       prescription: rec.prescription || 'None',
-      meta: `Access Mode: ${accessType || 'GRANTED'}`,
+      meta: `Access: ${accessType || 'GRANTED'}`,
     };
   });
 
@@ -323,10 +434,10 @@ export default function DoctorDashboard() {
 
   return (
     <Layout
-      title={doctorDisplayLabel || 'Physician Command Center'}
-      subtitle={`Clinical Operations${
+      title={doctorDisplayLabel || 'Doctor Workspace'}
+      subtitle={`Patient Care${
         doctorProfile?.specialization ? ` · ${doctorProfile.specialization}` : ''
-      } · Review consent requests, inspect patient charts, and log prescriptions.`}
+      } · Review patient requests, check charts, and log prescriptions.`}
       navItems={sidebarNavItems}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
@@ -334,7 +445,7 @@ export default function DoctorDashboard() {
       <div className="space-y-6">
         {message.text && (
           <div
-            className={`p-4 rounded-2xl border text-xs font-medium ${
+            className={`p-4 rounded-2xl border text-xs font-medium flex items-center justify-between gap-3 ${
               message.type === 'error'
                 ? 'bg-rose-500/10 border-rose-400/30 text-rose-300'
                 : message.type === 'warning'
@@ -342,7 +453,14 @@ export default function DoctorDashboard() {
                 : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
             }`}
           >
-            {message.text}
+            <span>{message.text}</span>
+            <button
+              type="button"
+              onClick={() => setMessage({ type: '', text: '' })}
+              className="text-[11px] underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -350,7 +468,7 @@ export default function DoctorDashboard() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
             <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-              Total Roster
+              Total Patients
             </p>
             <p className="text-2xl font-bold text-white mt-1 font-mono">
               {authorizedList.length}
@@ -365,7 +483,7 @@ export default function DoctorDashboard() {
             <p className="text-2xl font-bold text-amber-300 mt-1 font-mono">
               {pendingCount}
             </p>
-            <p className="text-xs text-slate-400 mt-1">Awaiting physician approval</p>
+            <p className="text-xs text-slate-400 mt-1">Awaiting your approval</p>
           </div>
 
           <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
@@ -375,7 +493,7 @@ export default function DoctorDashboard() {
             <p className="text-2xl font-bold text-emerald-300 mt-1 font-mono">
               {grantedCount}
             </p>
-            <p className="text-xs text-slate-400 mt-1">Authorized / emergency access</p>
+            <p className="text-xs text-slate-400 mt-1">Approved / emergency access</p>
           </div>
 
           <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
@@ -385,7 +503,7 @@ export default function DoctorDashboard() {
             <p className="text-lg font-bold text-cyan-300 mt-1 truncate">
               {doctorProfile?.specialization || 'General OPD'}
             </p>
-            <p className="text-xs text-slate-400 mt-1">Verified clinical session</p>
+            <p className="text-xs text-slate-400 mt-1">Verified doctor session</p>
           </div>
         </div>
 
@@ -415,12 +533,46 @@ export default function DoctorDashboard() {
           </button>
         </div>
 
-        {/* TAB 1: PATIENT REQUESTS & AUTHORIZED ROSTER */}
+        {/* TAB 1: PATIENT REQUESTS & AUTHORIZED QUEUE */}
         {activeTab === 'queue' && (
           <section className="space-y-4">
+            {authorizedList.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#0B1120] border border-white/[0.08] rounded-2xl px-5 py-3.5">
+                <div>
+                  <h2 className="text-sm font-bold text-white">
+                    Patient Queue ({filteredQueueList.length})
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Search by patient name, patient ID, or blood group.
+                  </p>
+                </div>
+
+                <div className="relative min-w-[220px] sm:min-w-[260px]">
+                  <input
+                    type="text"
+                    value={queueSearch}
+                    onChange={(e) => setQueueSearch(e.target.value)}
+                    placeholder="Search patient name or ID..."
+                    aria-label="Search patient name or ID"
+                    className="w-full pl-3.5 pr-8 py-1.5 rounded-xl text-xs bg-[#070B14] text-white placeholder-slate-500 border border-white/15 focus:outline-none focus:border-cyan-400"
+                  />
+                  {queueSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setQueueSearch('')}
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {loading ? (
               <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-10 text-center font-mono text-xs text-slate-400">
-                Loading patient requests &amp; roster...
+                Loading patient requests &amp; queue...
               </div>
             ) : authorizedList.length === 0 ? (
               <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center space-y-3">
@@ -432,15 +584,28 @@ export default function DoctorDashboard() {
                   onClick={() => setActiveTab('lookup')}
                   className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/25 cursor-pointer"
                 >
-                  Look Up Patient by Clinical ID →
+                  Look Up Patient by Health ID →
+                </button>
+              </div>
+            ) : filteredQueueList.length === 0 ? (
+              <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center space-y-3">
+                <p className="text-xs text-slate-400">
+                  No patients matched &ldquo;{queueSearch}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQueueSearch('')}
+                  className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-cyan-400/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/25 cursor-pointer"
+                >
+                  Reset Search
                 </button>
               </div>
             ) : (
               <div className="grid md:grid-cols-2 gap-5">
-                {authorizedList.map((item, idx) => {
+                {filteredQueueList.map((item, idx) => {
                   const pat = item.patient || {};
                   const code = pat.patientCode || '';
-                  const name = pat.user?.fullName || 'Patient';
+                  const name = pat.user?.fullName || pat.fullName || 'Patient';
                   const isPending = item.status === 'PENDING';
                   const avatar =
                     pat.avatarUrl || PATIENT_AVATARS[(pat.id || idx) % PATIENT_AVATARS.length];
@@ -501,7 +666,7 @@ export default function DoctorDashboard() {
                             }}
                             className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 cursor-pointer"
                           >
-                            Open Clinical Chart →
+                            Open Patient Chart →
                           </button>
                         )}
                       </div>
@@ -513,7 +678,7 @@ export default function DoctorDashboard() {
           </section>
         )}
 
-        {/* TAB 2: PATIENT CHART LOOKUP & CLINICAL NOTE LOGGER */}
+        {/* TAB 2: PATIENT CHART LOOKUP & VISIT NOTE LOGGER */}
         {activeTab === 'lookup' && (
           <section className="space-y-8">
             <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-6 space-y-4">
@@ -529,7 +694,7 @@ export default function DoctorDashboard() {
                   required
                   value={patientCode}
                   onChange={(e) => setPatientCode(e.target.value)}
-                  placeholder="Enter Patient Clinical ID (e.g., MED-PAT-10001)"
+                  placeholder="Enter Patient Health ID (e.g., MED-PAT-10001)"
                   className="flex-1 px-4 py-3 rounded-xl bg-[#070B14] border border-white/10 font-mono text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                 />
                 <button
@@ -546,7 +711,7 @@ export default function DoctorDashboard() {
                   <div className="text-xs text-slate-300">
                     Found <span className="font-bold text-white">{patientData.fullName}</span> (
                     <span className="font-mono text-teal-300">{patientData.patientCode}</span>).
-                    Consent is required to view or add records.
+                    Patient approval is required to view or add records.
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -563,7 +728,7 @@ export default function DoctorDashboard() {
                       disabled={lookupLoading}
                       className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-400/35 hover:bg-amber-500/25 cursor-pointer"
                     >
-                      Break-Glass Emergency
+                      Emergency Access
                     </button>
                   </div>
                 </div>
@@ -575,7 +740,7 @@ export default function DoctorDashboard() {
                     type="text"
                     value={emergencyReason}
                     onChange={(e) => setEmergencyReason(e.target.value)}
-                    placeholder="Mandatory emergency justification (logged in audit trail)..."
+                    placeholder="Enter emergency reason (recorded in hospital activity log)..."
                     className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-amber-400/40 text-xs text-white focus:outline-none"
                   />
                   <button
@@ -584,7 +749,7 @@ export default function DoctorDashboard() {
                     disabled={lookupLoading}
                     className="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 hover:brightness-110 cursor-pointer"
                   >
-                    Confirm Emergency Override
+                    Confirm Emergency Access
                   </button>
                 </div>
               )}
@@ -592,7 +757,7 @@ export default function DoctorDashboard() {
 
             {patientData && canWriteRecords && (
               <div className="grid lg:grid-cols-12 gap-8 items-start">
-                {/* Left 5 Cols: Collapsed Confirmation OR New Clinical Note Form */}
+                {/* Left 5 Cols: Collapsed Confirmation OR New Visit Note Form */}
                 <div className="lg:col-span-5 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-6 space-y-4">
                   <div className="pb-3 border-b border-white/10 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -625,10 +790,10 @@ export default function DoctorDashboard() {
                     <div className="space-y-4 pt-1">
                       <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200 space-y-1">
                         <p className="font-bold text-emerald-300">
-                          ✓ Clinical note &amp; prescription synced to patient vault.
+                          ✓ Visit note &amp; prescription saved to patient records.
                         </p>
                         <p className="text-slate-300">
-                          The updated entry now appears in the patient&apos;s longitudinal history.
+                          The updated entry now appears in the patient&apos;s visit history.
                         </p>
                       </div>
 
@@ -638,7 +803,7 @@ export default function DoctorDashboard() {
                           onClick={() => setRecordSaved(false)}
                           className="flex-1 py-2.5 px-3.5 rounded-xl text-xs font-semibold bg-white/[0.06] text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/15 transition-all cursor-pointer"
                         >
-                          + Add Another Clinical Note
+                          + Add Another Note
                         </button>
                         <button
                           type="button"
@@ -653,41 +818,41 @@ export default function DoctorDashboard() {
                     <form onSubmit={handleAddRecord} className="space-y-3.5">
                       <div>
                         <label className="block text-xs font-medium text-slate-300 mb-1">
-                          Clinical Diagnosis
+                          Diagnosis
                         </label>
                         <input
                           type="text"
                           required
                           value={diagnosis}
                           onChange={(e) => setDiagnosis(e.target.value)}
-                          placeholder="e.g., Acute Viral Pharyngitis"
+                          placeholder="e.g., Seasonal Fever & Throat Infection"
                           className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
                         />
                       </div>
 
                       <div>
                         <label className="block text-xs font-medium text-slate-300 mb-1">
-                          Symptoms &amp; Clinical Observations
+                          Symptoms &amp; Checkup Notes
                         </label>
                         <textarea
                           rows="2"
                           value={symptoms}
                           onChange={(e) => setSymptoms(e.target.value)}
-                          placeholder="e.g., Fever 100.4F, sore throat, mild fatigue..."
+                          placeholder="e.g., Mild fever, sore throat, tiredness..."
                           className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
                         />
                       </div>
 
                       <div>
                         <label className="block text-xs font-medium text-slate-300 mb-1">
-                          Medication / Prescription
+                          Prescription &amp; Advice
                         </label>
                         <input
                           type="text"
                           required
                           value={prescription}
                           onChange={(e) => setPrescription(e.target.value)}
-                          placeholder="e.g., Paracetamol 500mg SOS · Warm saline gargles"
+                          placeholder="e.g., Paracetamol 500mg when needed · Warm fluids"
                           className="w-full px-3.5 py-2.5 rounded-xl bg-[#070B14] border border-white/10 font-mono text-xs text-white focus:outline-none focus:border-cyan-400"
                         />
                       </div>
@@ -696,30 +861,89 @@ export default function DoctorDashboard() {
                         type="submit"
                         className="w-full py-3 rounded-xl text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 transition-all cursor-pointer"
                       >
-                        Save Clinical Record →
+                        Save Visit Record →
                       </button>
                     </form>
                   )}
                 </div>
 
-                {/* Right 7 Cols: Longitudinal Patient History */}
+                {/* Right 7 Cols: Patient History with Date/Time Filters */}
                 <div className="lg:col-span-7 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-lg font-bold text-white">
-                      Authorized Patient History ({patientRecords.length})
-                    </h3>
-                    {patientRecords.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleDownloadPatientPdf}
-                        disabled={pdfDownloading}
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        {pdfDownloading ? 'Generating PDF...' : 'Download Records PDF'}
-                      </button>
-                    )}
+                  <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-base font-bold text-white">
+                        Authorized Patient History ({filteredPatientRecords.length})
+                      </h3>
+                      {filteredPatientRecords.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleDownloadPatientPdf}
+                          disabled={pdfDownloading}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {pdfDownloading ? 'Generating PDF...' : 'Download Records PDF'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        { id: 'ALL', label: 'All' },
+                        { id: 'TODAY', label: 'Today' },
+                        { id: 'YESTERDAY', label: 'Yesterday' },
+                        { id: 'WEEK', label: 'Past 7 Days' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHistoryFilter(opt.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                            historyFilter === opt.id
+                              ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950'
+                              : 'bg-white/[0.04] text-slate-300 border border-white/10 hover:border-teal-400/35'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+
+                      <input
+                        type="date"
+                        value={historyCustomDate}
+                        onChange={(e) => {
+                          setHistoryCustomDate(e.target.value);
+                          setHistoryFilter('DATE');
+                        }}
+                        title="Filter patient history by date"
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono bg-[#070B14] text-white border cursor-pointer ${
+                          historyFilter === 'DATE'
+                            ? 'border-cyan-400 text-cyan-200'
+                            : 'border-white/15 text-slate-300'
+                        }`}
+                      />
+                    </div>
                   </div>
-                  <LivingTimeline events={timelineEvents} />
+
+                  {timelineEvents.length === 0 ? (
+                    <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center space-y-3 text-xs text-slate-400">
+                      <p>
+                        {patientRecords.length === 0
+                          ? 'No clinical records found for this patient yet.'
+                          : 'No visit records match the selected date or time filter.'}
+                      </p>
+                      {historyFilter !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryFilter('ALL')}
+                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
+                        >
+                          Show All Records
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <LivingTimeline events={timelineEvents} />
+                  )}
                 </div>
               </div>
             )}
