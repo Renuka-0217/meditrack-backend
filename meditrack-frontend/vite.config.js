@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://https://meditrack-backend-fee1.onrender.com:8081',
+        target: 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:8081',
         changeOrigin: true,
       },
     },

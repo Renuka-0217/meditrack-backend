@@ -35,7 +35,7 @@ React Frontend (Port 5173)                    Spring Boot Backend (Port 8081)
 
 ## 3. Backend Guide (`Java 17 + Spring Boot 3`)
 
-The backend runs on **`http://https://meditrack-backend-fee1.onrender.com:8081`** and handles security, database records, appointment booking, record permissions, and emergency access checks.
+The backend runs on **`https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:8081`** and handles security, database records, appointment booking, record permissions, and emergency access checks.
 
 ### Main Backend Features
 - **JWT Login & Password Hashing:** Passwords are encrypted with `BCryptPasswordEncoder`, and requests are verified using stateless JWT tokens.
@@ -69,7 +69,7 @@ The backend runs on **`http://https://meditrack-backend-fee1.onrender.com:8081`*
 
 ## 4. Frontend Guide (`React + Vite + Tailwind CSS`)
 
-The frontend runs on **`http://https://meditrack-backend-fee1.onrender.com:5173`** and uses a dark obsidian theme (`#070B14`) with teal, cyan, and violet accents.
+The frontend runs on **`https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:5173`** and uses a dark obsidian theme (`#070B14`) with teal, cyan, and violet accents.
 
 ### Pages (`meditrack-frontend/src/pages/`)
 - **`Home.jsx` (`/`):** Landing page with a custom care-pathway graphic, floating `MED-PAT` Health Pass preview, **Interactive Wellness Hub** (Symptom & Doctor Finder, Live BMI Calculator, Daily Water Tracker), Living Health Timeline preview, Specialist filter, and FAQ.
@@ -114,19 +114,19 @@ meditrack-backend/
 
 ## 6. How to Run Locally
 
-### 1. Start the Backend (`http://https://meditrack-backend-fee1.onrender.com:8081`)
+### 1. Start the Backend (`https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:8081`)
 ```bash
 ./mvnw spring-boot:run
 ```
 
-### 2. Start the Frontend (`http://https://meditrack-backend-fee1.onrender.com:5173`)
+### 2. Start the Frontend (`https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:5173`)
 ```bash
 cd meditrack-frontend
 npm install
 npm run dev
 ```
 
-Open **`http://https://meditrack-backend-fee1.onrender.com:5173`** in your browser.
+Open **`https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:5173`** in your browser.
 
 ---
 
