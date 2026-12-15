@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 
-const API = 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com:8081/api/admin';
+const API = 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com/api/admin';
 
 const USER_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
@@ -92,7 +92,7 @@ export default function AdminDashboard() {
     } catch {
       setMessage({
         type: 'error',
-        text: 'Unable to connect to the server on port 8081.',
+        text: 'Unable to connect to the server.',
       });
     } finally {
       setLoading(false);
