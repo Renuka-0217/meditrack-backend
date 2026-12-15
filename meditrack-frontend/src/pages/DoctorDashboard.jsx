@@ -4,7 +4,8 @@ import Layout from '../components/Layout';
 import LivingTimeline from '../components/LivingTimeline';
 import { exportRecordsToPdf } from '../utils/pdfExport';
 
-const API = 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com/api/doctor';
+const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
+
 
 const PATIENT_AVATARS = [
   'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',

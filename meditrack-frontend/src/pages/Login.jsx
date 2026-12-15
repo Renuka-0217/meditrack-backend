@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-const API_BASE = 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com/api/auth';
+const API_BASE = 'https://meditrack-backend-fee1.onrender.com/api/auth';
 
 export default function Login() {
   const [searchParams] = useSearchParams();

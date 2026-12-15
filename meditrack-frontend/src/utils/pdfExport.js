@@ -1,4 +1,5 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'https://meditrack-backend-fee1.onrender.comhttps://meditrack-backend-fee1.onrender.com';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://meditrack-backend-fee1.onrender.com';
+
 
 export async function exportRecordsToPdf(recordIds) {
   const ids = Array.isArray(recordIds)
