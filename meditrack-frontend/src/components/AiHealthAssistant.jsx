@@ -52,7 +52,7 @@ function getPublicGuideReply(question) {
 }
 
 export default function AiHealthAssistant({
-  mode = 'patient', // 'patient' | 'public'
+  mode = 'patient',
   records = [],
   patientProfile = null,
 }) {
@@ -236,133 +236,106 @@ export default function AiHealthAssistant({
       ];
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className="fixed bottom-5 right-5 z-40 font-sans">
       {!isOpen ? (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#070B14] text-white border border-cyan-400/40 shadow-xl shadow-cyan-950/40 hover:border-teal-300 transition cursor-pointer"
+          className="flex items-center gap-2.5 px-4 py-3 rounded-[10px] bg-[#0F2342] hover:bg-[#0A182E] text-white border border-white/15 shadow-md transition cursor-pointer"
         >
-          <span className="h-2.5 w-2.5 rounded-full bg-teal-400 animate-pulse" />
-          <span className="text-xs font-bold tracking-wide text-cyan-200">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#B91C3C]" />
+          <span className="text-xs font-semibold tracking-wide text-white">
             {isPublic ? 'Ask MediTrack Guide' : 'AI Health Assistant'}
           </span>
         </button>
       ) : (
-        <div className="w-[340px] sm:w-[390px] rounded-2xl bg-[#070B14] border border-white/15 text-slate-100 shadow-2xl overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className="px-4 py-3.5 bg-[#0D1322] border-b border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-teal-400" />
-              <div>
-                <h3 className="text-xs font-bold text-white">
-                  {isPublic ? 'MediTrack Website Guide' : 'MediTrack AI Assistant'}
-                </h3>
-                <p className="font-mono text-[10px] text-cyan-300">
-                  {isPublic
-                    ? 'Platform Help & Visitor Q&A'
-                    : `Clinical Guidance · ${records.length} Record${
-                        records.length === 1 ? '' : 's'
-                      } Synced`}
+        <div className="w-[340px] sm:w-[380px] max-h-[540px] rounded-[12px] bg-[#FFFFFF] border border-[#E5E7EB] shadow-xl flex flex-col overflow-hidden">
+          <div className="bg-[#0F2342] text-white px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-[#B91C3C] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white truncate">
+                  {isPublic ? 'MediTrack Guide' : 'AI Health Assistant'}
+                </p>
+                <p className="text-[10px] text-[#CBD5E1] truncate">
+                  {isPublic ? 'Platform & Consent Help' : 'Chart & Prescription Summary'}
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  setMessages([{ role: 'assistant', text: initialGreeting }])
-                }
-                className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-white/[0.06] text-slate-400 hover:text-white cursor-pointer"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/[0.06] text-slate-300 hover:text-rose-200 cursor-pointer"
-              >
-                Minimize
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsOpen(false)}
+              className="px-2 py-1 rounded-[6px] text-xs bg-[#193259] hover:bg-[#B91C3C] text-white transition cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
 
-          {/* Messages */}
-          <div className="p-4 h-72 overflow-y-auto space-y-3 text-xs">
+          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#FBF6F0]">
             {messages.map((msg, idx) => (
               <div
                 key={idx}
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`rounded-[10px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                  msg.role === 'user'
+                    ? 'bg-[#B91C3C] text-white ml-6'
+                    : 'bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] mr-6'
+                }`}
               >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 leading-relaxed whitespace-pre-line ${
-                    msg.role === 'user'
-                      ? 'bg-gradient-to-r from-cyan-500/25 to-teal-500/25 border border-cyan-400/35 text-white'
-                      : 'bg-[#0D1322] border border-white/10 text-slate-200'
-                  }`}
-                >
-                  {msg.text}
-                </div>
+                {msg.text}
               </div>
             ))}
+
             {loading && (
-              <div className="text-[11px] font-mono text-teal-300">
-                {isPublic ? 'Finding answer...' : 'Analyzing clinical context...'}
+              <div className="bg-[#FFFFFF] text-[#64748B] border border-[#E5E7EB] rounded-[10px] px-3.5 py-2.5 text-xs mr-6">
+                Thinking...
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Prompt Pills */}
-          <div className="px-3 pb-2 flex flex-wrap gap-1.5">
-            {quickPrompts.map((qp) => (
+          <div className="px-3 py-2 bg-[#FFFFFF] border-t border-[#E5E7EB] flex flex-wrap gap-1.5">
+            {quickPrompts.map((prompt) => (
               <button
-                key={qp}
+                key={prompt}
                 type="button"
-                disabled={loading}
-                onClick={() => sendPrompt(qp)}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-medium bg-violet-500/15 text-violet-200 border border-violet-400/30 hover:bg-violet-500/25 transition cursor-pointer disabled:opacity-50"
+                onClick={() => sendPrompt(prompt)}
+                className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#EEF2F6] text-[#0F2342] hover:bg-[#B91C3C] hover:text-white transition cursor-pointer"
               >
-                {qp}
+                {prompt}
               </button>
             ))}
           </div>
 
-          {/* Input Form */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               sendPrompt(input);
             }}
-            className="p-3 border-t border-white/10 bg-[#0D1322] flex gap-2"
+            className="p-3 bg-[#FFFFFF] border-t border-[#E5E7EB] flex items-center gap-2"
           >
             <button
               type="button"
               onClick={toggleVoiceInput}
-              title="Voice input"
-              className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+              title={listening ? 'Stop listening' : 'Voice input'}
+              className={`px-2.5 py-2 rounded-[8px] text-xs font-medium border transition cursor-pointer ${
                 listening
-                  ? 'bg-rose-500/25 border-rose-400 text-rose-200 animate-pulse'
-                  : 'bg-[#070B14] border-white/15 text-cyan-300 hover:border-cyan-400'
+                  ? 'bg-[#B91C3C] text-white border-[#B91C3C]'
+                  : 'bg-[#FBF6F0] text-[#0F2342] border-[#E5E7EB] hover:bg-[#EEF2F6]'
               }`}
             >
-              {listening ? 'Stop' : 'Mic'}
+              {listening ? '●' : '🎤'}
             </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                isPublic
-                  ? 'Ask anything about MediTrack...'
-                  : 'Ask about your records or health...'
-              }
-              className="flex-1 px-3 py-2 rounded-xl bg-[#070B14] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+              placeholder="Ask a question..."
+              className="flex-1 px-3 py-2 rounded-[8px] text-xs bg-[#FBF6F0] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
             />
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 transition cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white disabled:opacity-50 transition cursor-pointer"
             >
               Send
             </button>

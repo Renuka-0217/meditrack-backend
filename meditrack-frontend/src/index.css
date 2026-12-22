@@ -1,33 +1,50 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Inter", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-crimson: #B91C3C;
+  --color-crimson-dark: #991B36;
+  --color-navy: #0F2342;
+  --color-navy-dark: #0A182E;
+  --color-cream: #FBF6F0;
+  --color-pure-white: #FFFFFF;
+  --color-body-text: #1E293B;
+  --color-border-gray: #E5E7EB;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
-    background-color: #070b14;
-    color: #f1f5f9;
-    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #FBF6F0;
+    color: #1E293B;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   body {
-    background-color: #070b14;
-    color: #f1f5f9;
+    background-color: #FBF6F0;
+    color: #1E293B;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     overflow-x: hidden;
   }
 
-  h1, h2, h3, h4 {
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  h1, h2, h3, h4, h5, h6 {
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #0F2342;
   }
 
   code, pre, .font-mono {
-    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+    font-family: "Inter", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 }
 
 @keyframes revealUp {
   0% {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(12px);
   }
   100% {
     opacity: 1;
@@ -40,7 +57,7 @@
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-4px);
   }
 }
 
@@ -51,19 +68,19 @@
 }
 
 .reveal-1 {
-  animation: revealUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: revealUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .reveal-2 {
-  animation: revealUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+  animation: revealUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
 }
 
 .reveal-3 {
-  animation: revealUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+  animation: revealUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.16s both;
 }
 
 .float-card {
-  animation: floatGentle 5.5s ease-in-out infinite;
+  animation: floatGentle 6s ease-in-out infinite;
 }
 
 .svg-pathway {
@@ -72,20 +89,17 @@
 }
 
 .glass-tile {
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.28s ease,
-              box-shadow 0.28s ease,
-              background-color 0.28s ease;
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 35, 66, 0.05);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-tile:hover {
-  transform: translateY(-3px);
-  border-color: rgba(45, 212, 191, 0.42);
-  background: rgba(15, 23, 42, 0.88);
-  box-shadow: 0 20px 40px -15px rgba(20, 184, 166, 0.2);
+  transform: translateY(-2px);
+  border-color: #B91C3C;
+  box-shadow: 0 8px 20px -10px rgba(15, 35, 66, 0.16);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -93,7 +107,9 @@
   .reveal-2,
   .reveal-3,
   .float-card,
-  .svg-pathway {
+  .svg-pathway,
+  .glass-tile {
     animation: none !important;
+    transition: none !important;
   }
 }

@@ -93,26 +93,23 @@ export default function PatientDashboard() {
   const [timeSlot, setTimeSlot] = useState('10:00 AM');
   const [reason, setReason] = useState('');
 
-  // Appointments filter state
-  const [appointmentFilter, setAppointmentFilter] = useState('ALL'); // ALL | TODAY | TOMORROW | YESTERDAY | WEEK | DATE
+  const [appointmentFilter, setAppointmentFilter] = useState('ALL');
   const [appointmentCustomDate, setAppointmentCustomDate] = useState(() =>
     getLocalDateKey(new Date())
   );
 
-  // Clinical records filter state
-  const [recordFilter, setRecordFilter] = useState('ALL'); // ALL | TODAY | YESTERDAY | TOMORROW | WEEK | DATE
+  const [recordFilter, setRecordFilter] = useState('ALL');
   const [recordCustomDate, setRecordCustomDate] = useState(() =>
     getLocalDateKey(new Date())
   );
 
-  // Health profile form state
   const [bloodGroup, setBloodGroup] = useState('');
   const [allergies, setAllergies] = useState('');
   const [chronicConditions, setChronicConditions] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [address, setAddress] = useState('');
 
-  const [chartRange, setChartRange] = useState('6M'); // 3M | 6M | ALL
+  const [chartRange, setChartRange] = useState('6M');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -148,7 +145,6 @@ export default function PatientDashboard() {
       const res = await api.get('/appointments/patient');
       setAppointments(Array.isArray(res.data) ? res.data : []);
     } catch {
-      // Silent if empty
     }
   };
 
@@ -173,7 +169,6 @@ export default function PatientDashboard() {
         setAccessRequests(res.data.accessRequests);
       }
     } catch {
-      // Silent if dashboard has no records yet
     }
   };
 
@@ -278,18 +273,18 @@ export default function PatientDashboard() {
   const getStatusBadge = (status = 'PENDING') => {
     const normalized = status.toUpperCase();
     if (normalized === 'APPROVED' || normalized === 'CONFIRMED' || normalized === 'GRANTED') {
-      return 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30';
+      return 'bg-[#FDECE8] text-[#B91C3C] border-[#B91C3C]/30';
     }
     if (normalized === 'COMPLETED') {
-      return 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30';
+      return 'bg-[#EEF2F6] text-[#0F2342] border-[#CBD5E1]';
     }
     if (normalized === 'CANCELLED' || normalized === 'REJECTED') {
-      return 'bg-rose-500/15 text-rose-300 border-rose-400/30';
+      return 'bg-rose-50 text-rose-800 border-rose-200';
     }
     if (normalized === 'EMERGENCY') {
-      return 'bg-amber-500/15 text-amber-300 border-amber-400/35';
+      return 'bg-amber-50 text-amber-800 border-amber-200';
     }
-    return 'bg-amber-500/15 text-amber-200 border-amber-400/30';
+    return 'bg-amber-50 text-amber-800 border-amber-200';
   };
 
   const pendingAccessCount = accessRequests.filter((r) => r.status === 'PENDING').length;
@@ -496,78 +491,76 @@ export default function PatientDashboard() {
         setError('');
       }}
     >
-      {/* Top Summary Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
             Total Records
           </p>
-          <p className="text-2xl font-bold text-white mt-1 font-mono">
+          <p className="text-2xl font-semibold text-[#0F2342] mt-1">
             {records.length}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
+          <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#B91C3C] text-white">
             {grantedAccessCount} doctor{grantedAccessCount === 1 ? '' : 's'} authorized
-          </p>
+          </span>
         </div>
 
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4 flex items-start justify-between gap-2">
+        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
               Last Consultation
             </p>
-            <p className="text-2xl font-bold text-white mt-1 font-mono">
+            <p className="text-2xl font-semibold text-[#0F2342] mt-1">
               {lastConsultationLabel}
             </p>
-            <p className="text-xs text-slate-400 mt-1 truncate">
+            <p className="text-xs text-[#64748B] mt-1 truncate">
               {latestRecord?.diagnosis || 'No clinical note yet'}
             </p>
           </div>
           <img
             src={DOCTOR_AVATARS[0]}
             alt="Physician"
-            className="w-9 h-9 rounded-full object-cover ring-2 ring-teal-400/35 shrink-0"
+            className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB] shrink-0"
           />
         </div>
 
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
             Active Appointments
           </p>
-          <p className="text-2xl font-bold text-white mt-1 font-mono">
+          <p className="text-2xl font-semibold text-[#0F2342] mt-1">
             {activeAppointmentsCount}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[#64748B] mt-1">
             {pendingAccessCount > 0
               ? `${pendingAccessCount} consent request${pendingAccessCount > 1 ? 's' : ''} pending`
               : 'All consent requests up to date'}
           </p>
         </div>
 
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4">
-          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
             Health Status
           </p>
-          <p className="text-2xl font-bold text-teal-300 mt-1">
+          <p className="text-2xl font-semibold text-[#0F2342] mt-1">
             {healthStatusLabel}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-[#64748B] mt-1">
             Blood Group:{' '}
-            <span className="font-mono font-medium text-slate-200">
+            <span className="font-semibold text-[#0F2342]">
               {bloodGroup || 'Not set'}
             </span>
           </p>
         </div>
       </div>
 
-      {/* Health Overview Trend Chart + Recent Records & Quick Actions */}
       <div className="grid lg:grid-cols-12 gap-6 mb-6">
-        <div className="lg:col-span-7 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-[#0F2342]">
                 Health Overview &amp; Visit Trend
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#64748B]">
                 Recorded clinical visits across your care timeline
               </p>
             </div>
@@ -581,10 +574,10 @@ export default function PatientDashboard() {
                   key={rng.id}
                   type="button"
                   onClick={() => setChartRange(rng.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
                     chartRange === rng.id
-                      ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950'
-                      : 'bg-white/[0.05] text-slate-300 hover:bg-white/[0.1]'
+                      ? 'bg-[#B91C3C] text-white'
+                      : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                   }`}
                 >
                   {rng.label}
@@ -602,8 +595,8 @@ export default function PatientDashboard() {
             >
               <defs>
                 <linearGradient id="visitAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2DD4BF" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#2DD4BF" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="#B91C3C" stopOpacity="0.2" />
+                  <stop offset="100%" stopColor="#B91C3C" stopOpacity="0.02" />
                 </linearGradient>
               </defs>
 
@@ -616,7 +609,7 @@ export default function PatientDashboard() {
                     x2={chartWidth - padX}
                     y1={y}
                     y2={y}
-                    stroke="rgba(148,163,184,0.16)"
+                    stroke="#E5E7EB"
                     strokeDasharray="3 3"
                     strokeWidth="1"
                   />
@@ -628,7 +621,7 @@ export default function PatientDashboard() {
                 <path
                   d={visitLinePath}
                   fill="none"
-                  stroke="#2DD4BF"
+                  stroke="#B91C3C"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -642,7 +635,9 @@ export default function PatientDashboard() {
                       x={pt.x}
                       y={pt.y - 8}
                       textAnchor="middle"
-                      className="fill-teal-300 text-[10px] font-mono font-bold"
+                      fill="#0F2342"
+                      fontSize="10"
+                      fontWeight="600"
                     >
                       {chartSeries[idx].visits}
                     </text>
@@ -651,15 +646,16 @@ export default function PatientDashboard() {
                     cx={pt.x}
                     cy={pt.y}
                     r="4"
-                    fill="#2DD4BF"
-                    stroke="#070B14"
+                    fill="#B91C3C"
+                    stroke="#FFFFFF"
                     strokeWidth="1.5"
                   />
                   <text
                     x={pt.x}
                     y={chartHeight - 2}
                     textAnchor="middle"
-                    className="fill-slate-400 text-[10px] font-mono"
+                    fill="#475569"
+                    fontSize="10"
                   >
                     {chartSeries[idx].label}
                   </text>
@@ -669,12 +665,12 @@ export default function PatientDashboard() {
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="text-sm font-semibold text-[#0F2342]">
               Quick Actions &amp; Recent Vault
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Fast shortcuts for records, comparisons, and exports
             </p>
 
@@ -682,14 +678,14 @@ export default function PatientDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab('RECORDS')}
-                className="px-3 py-2 rounded-xl text-xs font-semibold bg-white/[0.04] hover:bg-teal-400/15 text-slate-200 border border-white/10 hover:border-teal-400/35 text-left transition cursor-pointer"
+                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
               >
                 View All Records ({records.length})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('TIMELINE')}
-                className="px-3 py-2 rounded-xl text-xs font-semibold bg-white/[0.04] hover:bg-teal-400/15 text-slate-200 border border-white/10 hover:border-teal-400/35 text-left transition cursor-pointer"
+                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
               >
                 Health Timeline
               </button>
@@ -697,7 +693,7 @@ export default function PatientDashboard() {
                 type="button"
                 disabled={sortedTimelineRecords.length < 2}
                 onClick={() => setShowCompareModal(true)}
-                className="px-3 py-2 rounded-xl text-xs font-semibold bg-white/[0.04] hover:bg-cyan-400/15 text-slate-200 border border-white/10 hover:border-cyan-400/35 text-left transition cursor-pointer disabled:opacity-40"
+                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer disabled:opacity-40"
               >
                 Compare Visits
               </button>
@@ -710,33 +706,33 @@ export default function PatientDashboard() {
                     'QUICK'
                   )
                 }
-                className="px-3 py-2 rounded-xl text-xs font-semibold bg-teal-500/15 hover:bg-teal-500/25 text-teal-200 border border-teal-400/35 text-left transition cursor-pointer disabled:opacity-40"
+                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white text-left transition cursor-pointer disabled:opacity-40"
               >
                 {pdfBusyId === 'QUICK' ? 'Exporting...' : 'Download PDF'}
               </button>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/10">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-2">
+          <div className="pt-3 border-t border-[#E5E7EB]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-2">
               Latest Clinical Entry
             </p>
             {latestRecord ? (
               <div className="flex items-center justify-between gap-2 text-xs">
                 <div className="min-w-0">
-                  <p className="font-semibold text-white truncate">
+                  <p className="font-semibold text-[#0F2342] truncate">
                     {latestRecord.diagnosis || 'Clinical Consultation'}
                   </p>
-                  <p className="text-slate-400 truncate">
+                  <p className="text-[#64748B] truncate">
                     {latestRecord.prescription || 'Prescription logged'}
                   </p>
                 </div>
-                <span className="font-mono text-[11px] text-teal-300 bg-teal-500/15 border border-teal-400/25 px-2 py-0.5 rounded shrink-0">
+                <span className="text-[11px] font-semibold text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-2 py-0.5 rounded shrink-0">
                   REC-{latestRecord.id}
                 </span>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#64748B]">
                 No clinical records added yet.
               </p>
             )}
@@ -744,8 +740,7 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-      {/* Workspace Sub-Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-white/10 pb-4">
+      <div className="flex flex-wrap gap-2 mb-6 border-b border-[#E5E7EB] pb-4">
         {[
           { id: 'BOOK', label: 'Book Consultation' },
           { id: 'APPOINTMENTS', label: `My Appointments (${appointments.length})` },
@@ -766,10 +761,10 @@ export default function PatientDashboard() {
               setActiveTab(tab.id);
               setError('');
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+            className={`px-4 py-2 rounded-[8px] text-xs font-medium transition cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950'
-                : 'bg-[#0B1120] text-slate-300 border border-white/10 hover:border-teal-400/35'
+                ? 'bg-[#B91C3C] text-white'
+                : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
             }`}
           >
             {tab.label}
@@ -778,7 +773,7 @@ export default function PatientDashboard() {
       </div>
 
       {message && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 text-sm flex items-center justify-between">
+        <div className="mb-6 p-4 rounded-[10px] bg-[#EEF2F6] border border-[#CBD5E1] text-[#0F2342] text-sm flex items-center justify-between">
           <span>{message}</span>
           <button
             onClick={() => setMessage('')}
@@ -790,21 +785,19 @@ export default function PatientDashboard() {
       )}
 
       {error && (
-        <div className="mb-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-400/30 text-rose-200 text-sm">
+        <div className="mb-6 p-4 rounded-[10px] bg-rose-50 border border-rose-200 text-rose-800 text-sm">
           {error}
         </div>
       )}
 
-      {/* TAB 1: BOOK CONSULTATION */}
       {activeTab === 'BOOK' && (
         <div className="grid lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-[#0F2342]">
                 Verified Specialists ({filteredDoctors.length})
               </h2>
 
-              {/* Search Doctor Name + Specialty Filter Pills */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[190px] sm:min-w-[220px]">
                   <input
@@ -813,14 +806,14 @@ export default function PatientDashboard() {
                     onChange={(e) => setDoctorSearch(e.target.value)}
                     placeholder="Search doctor name..."
                     aria-label="Search doctor name"
-                    className="w-full pl-3 pr-7 py-1.5 rounded-lg text-xs bg-[#0B1120] text-white placeholder-slate-500 border border-white/15 focus:outline-none focus:border-teal-400"
+                    className="w-full pl-3 pr-7 py-1.5 rounded-[8px] text-xs bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
                   />
                   {doctorSearch && (
                     <button
                       type="button"
                       onClick={() => setDoctorSearch('')}
                       title="Clear search"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-[#64748B] hover:text-[#0F2342] cursor-pointer"
                     >
                       ✕
                     </button>
@@ -832,10 +825,10 @@ export default function PatientDashboard() {
                     <button
                       key={spec}
                       onClick={() => setSpecialtyFilter(spec)}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                      className={`px-3 py-1 rounded-[8px] text-xs font-medium border transition cursor-pointer ${
                         specialtyFilter === spec
-                          ? 'bg-teal-400 text-slate-950 border-teal-400'
-                          : 'bg-[#0B1120] text-slate-300 border-white/10 hover:border-teal-400/35'
+                          ? 'bg-[#0F2342] text-white border-[#0F2342]'
+                          : 'bg-[#FFFFFF] text-[#1E293B] border-[#E5E7EB] hover:bg-[#EEF2F6]'
                       }`}
                     >
                       {spec}
@@ -846,7 +839,7 @@ export default function PatientDashboard() {
             </div>
 
             {filteredDoctors.length === 0 ? (
-              <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-10 text-center space-y-3 text-sm text-slate-400">
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center space-y-3 text-sm text-[#64748B]">
                 <p>No matching doctors found for your search or specialty filter.</p>
                 {(doctorSearch || specialtyFilter !== 'ALL') && (
                   <button
@@ -855,7 +848,7 @@ export default function PatientDashboard() {
                       setDoctorSearch('');
                       setSpecialtyFilter('ALL');
                     }}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
                   >
                     Show All Doctors
                   </button>
@@ -871,41 +864,41 @@ export default function PatientDashboard() {
                   return (
                     <div
                       key={doc.id}
-                      className={`bg-[#0B1120] rounded-2xl p-5 border transition ${
+                      className={`bg-[#FFFFFF] rounded-[12px] p-5 border shadow-sm transition ${
                         isSelected
-                          ? 'border-teal-400 ring-2 ring-teal-400/20'
-                          : 'border-white/[0.08] hover:border-teal-400/30'
+                          ? 'border-[#B91C3C] ring-2 ring-[#B91C3C]/15'
+                          : 'border-[#E5E7EB] hover:border-[#B91C3C]/50'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <span className="inline-block px-2 py-0.5 text-[11px] font-mono font-medium rounded bg-teal-500/15 text-teal-300 border border-teal-400/25 mb-2">
+                          <span className="inline-block px-2 py-0.5 text-[11px] font-semibold rounded bg-[#FDECE8] text-[#B91C3C] mb-2">
                             {doc.specialization || 'General Practice'}
                           </span>
-                          <h3 className="font-semibold text-white text-base">
+                          <h3 className="font-semibold text-[#0F2342] text-base">
                             {docName}
                           </h3>
-                          <p className="text-xs text-slate-400 mt-0.5">
+                          <p className="text-xs text-[#64748B] mt-0.5">
                             {doc.experienceYears || 3}+ years · {doc.hospitalName || 'OPD Clinic'}
                           </p>
                         </div>
                         <img
                           src={getDoctorAvatar(doc, idx)}
                           alt={docName}
-                          className="w-11 h-11 rounded-full object-cover ring-2 ring-teal-400/30 shrink-0"
+                          className="w-11 h-11 rounded-full object-cover border border-[#E5E7EB] shrink-0"
                         />
                       </div>
 
-                      <div className="mt-5 pt-4 border-t border-white/10 flex items-center justify-between">
-                        <span className="text-xs text-emerald-300 font-medium">
+                      <div className="mt-5 pt-4 border-t border-[#E5E7EB] flex items-center justify-between">
+                        <span className="text-xs text-[#B91C3C] font-medium">
                           ● {doc.availableDays || 'Available for OPD'}
                         </span>
                         <button
                           onClick={() => setSelectedDoctor(doc)}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                          className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
                             isSelected
-                              ? 'bg-teal-400 text-slate-950'
-                              : 'bg-white/[0.07] text-white hover:bg-teal-400 hover:text-slate-950'
+                              ? 'bg-[#B91C3C] text-white'
+                              : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#B91C3C] hover:text-white'
                           }`}
                         >
                           {isSelected ? 'Selected' : 'Select Slot'}
@@ -918,24 +911,24 @@ export default function PatientDashboard() {
             )}
           </div>
 
-          <div className="lg:col-span-4 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-6 sticky top-24">
-            <h2 className="text-base font-semibold text-white">
+          <div className="lg:col-span-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm sticky top-24">
+            <h2 className="text-base font-semibold text-[#0F2342]">
               Schedule Consultation
             </h2>
-            <p className="text-xs text-slate-400 mt-1 mb-5">
+            <p className="text-xs text-[#64748B] mt-1 mb-5">
               Select a physician from the directory to confirm your visit slot.
             </p>
 
             {!selectedDoctor ? (
-              <div className="border border-dashed border-white/15 rounded-xl p-6 text-center text-xs text-slate-400 bg-[#070B14]/70 space-y-2">
+              <div className="border border-dashed border-[#CBD5E1] rounded-[10px] p-6 text-center text-xs text-[#64748B] bg-[#FBF6F0] space-y-2">
                 <p>
-                  Click <span className="font-semibold text-slate-200">Select Slot</span> on any doctor card to start booking.
+                  Click <span className="font-semibold text-[#0F2342]">Select Slot</span> on any doctor card to start booking.
                 </p>
                 {doctors.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSelectedDoctor(doctors[0])}
-                    className="mt-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-300 border border-teal-400/30 hover:bg-teal-500/25 cursor-pointer"
+                    className="mt-1 px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
                   >
                     Quick Select {formatDoctorTitle(doctors[0].fullName || doctors[0].user?.fullName || doctors[0].name)}
                   </button>
@@ -943,24 +936,24 @@ export default function PatientDashboard() {
               </div>
             ) : (
               <form onSubmit={handleBook} className="space-y-4">
-                <div className="p-3 rounded-xl bg-teal-500/10 border border-teal-400/25">
-                  <p className="text-[11px] uppercase tracking-wider font-semibold text-teal-300">
+                <div className="p-3 rounded-[10px] bg-[#FDECE8] border border-[#B91C3C]/25">
+                  <p className="text-[11px] uppercase tracking-wider font-semibold text-[#B91C3C]">
                     Selected Physician
                   </p>
-                  <p className="text-sm font-semibold text-white mt-0.5">
+                  <p className="text-sm font-semibold text-[#0F2342] mt-0.5">
                     {formatDoctorTitle(
                       selectedDoctor.fullName ||
                         selectedDoctor.user?.fullName ||
                         selectedDoctor.name
                     )}
                   </p>
-                  <p className="text-xs text-slate-300">
+                  <p className="text-xs text-[#475569]">
                     {selectedDoctor.specialization}
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
                     Consultation Date
                   </label>
                   <input
@@ -968,12 +961,12 @@ export default function PatientDashboard() {
                     required
                     value={appointmentDate}
                     onChange={(e) => setAppointmentDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400 font-mono"
+                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1.5">
                     Preferred Time Slot
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -982,10 +975,10 @@ export default function PatientDashboard() {
                         key={slot}
                         type="button"
                         onClick={() => setTimeSlot(slot)}
-                        className={`py-1.5 px-2 text-xs font-mono rounded-lg border transition cursor-pointer ${
+                        className={`py-1.5 px-2 text-xs font-medium rounded-[8px] border transition cursor-pointer ${
                           timeSlot === slot
-                            ? 'bg-teal-400 text-slate-950 border-teal-400 font-semibold'
-                            : 'bg-[#070B14] text-slate-300 border-white/10 hover:border-white/25'
+                            ? 'bg-[#B91C3C] text-white border-[#B91C3C]'
+                            : 'bg-[#FBF6F0] text-[#0F2342] border-[#E5E7EB] hover:bg-[#EEF2F6]'
                         }`}
                       >
                         {slot}
@@ -995,7 +988,7 @@ export default function PatientDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
                     Reason for Visit
                   </label>
                   <textarea
@@ -1004,7 +997,7 @@ export default function PatientDashboard() {
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Briefly describe your symptoms or follow-up need..."
-                    className="w-full px-3 py-2 text-sm bg-[#070B14] text-white placeholder-slate-500 border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
+                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
                   />
                 </div>
 
@@ -1012,14 +1005,14 @@ export default function PatientDashboard() {
                   <button
                     type="button"
                     onClick={() => setSelectedDoctor(null)}
-                    className="w-1/3 py-2 text-xs font-medium text-slate-300 border border-white/15 rounded-xl hover:bg-white/[0.05] cursor-pointer"
+                    className="w-1/3 py-2 text-xs font-medium text-[#0F2342] border border-[#E5E7EB] rounded-[8px] hover:bg-[#FBF6F0] cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-2/3 py-2 text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 rounded-xl transition disabled:opacity-50 cursor-pointer"
+                    className="w-2/3 py-2 text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white rounded-[8px] transition disabled:opacity-50 cursor-pointer"
                   >
                     {submitting ? 'Booking...' : 'Confirm Appointment'}
                   </button>
@@ -1030,23 +1023,21 @@ export default function PatientDashboard() {
         </div>
       )}
 
-      {/* TAB 2: MY APPOINTMENTS */}
       {activeTab === 'APPOINTMENTS' && (
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-white/10 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E5E7EB] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-[#0F2342]">
                 Consultation Schedule &amp; History ({filteredAppointments.length})
               </h2>
               <button
                 onClick={fetchAppointments}
-                className="text-xs font-medium text-teal-300 hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#B91C3C] hover:underline cursor-pointer"
               >
                 Refresh
               </button>
             </div>
 
-            {/* Date & Period Filter Controls */}
             <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'ALL', label: 'All' },
@@ -1059,10 +1050,10 @@ export default function PatientDashboard() {
                   key={opt.id}
                   type="button"
                   onClick={() => setAppointmentFilter(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[8px] text-xs font-medium transition cursor-pointer ${
                     appointmentFilter === opt.id
-                      ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950'
-                      : 'bg-white/[0.04] text-slate-300 border border-white/10 hover:border-teal-400/35'
+                      ? 'bg-[#B91C3C] text-white'
+                      : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                   }`}
                 >
                   {opt.label}
@@ -1077,17 +1068,17 @@ export default function PatientDashboard() {
                   setAppointmentFilter('DATE');
                 }}
                 title="Select specific appointment date"
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono bg-[#070B14] text-white border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-[8px] text-xs bg-[#FFFFFF] border cursor-pointer ${
                   appointmentFilter === 'DATE'
-                    ? 'border-cyan-400 text-cyan-200'
-                    : 'border-white/15 text-slate-300'
+                    ? 'border-[#B91C3C] text-[#0F2342] font-medium'
+                    : 'border-[#E5E7EB] text-[#1E293B]'
                 }`}
               />
             </div>
           </div>
 
           {filteredAppointments.length === 0 ? (
-            <div className="p-10 text-center space-y-3 text-sm text-slate-400">
+            <div className="p-10 text-center space-y-3 text-sm text-[#64748B]">
               <p>
                 {appointments.length === 0
                   ? 'No appointments booked yet. Switch to Book Consultation to schedule one.'
@@ -1097,7 +1088,7 @@ export default function PatientDashboard() {
                 <button
                   type="button"
                   onClick={() => setAppointmentFilter('ALL')}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
                 >
                   Show All Appointments
                 </button>
@@ -1107,7 +1098,7 @@ export default function PatientDashboard() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#070B14]/70 border-b border-white/10 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <tr className="bg-[#F8F9FA] border-b border-[#E5E7EB] text-[11px] font-semibold uppercase tracking-wider text-[#0F2342]">
                     <th className="py-3 px-6">Ref ID</th>
                     <th className="py-3 px-6">Physician</th>
                     <th className="py-3 px-6">Date &amp; Time</th>
@@ -1116,13 +1107,13 @@ export default function PatientDashboard() {
                     <th className="py-3 px-6 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.06] text-sm">
+                <tbody className="divide-y divide-[#E5E7EB] text-sm">
                   {filteredAppointments.map((apt) => (
-                    <tr key={apt.id} className="hover:bg-white/[0.02]">
-                      <td className="py-3.5 px-6 font-mono text-xs text-slate-400">
+                    <tr key={apt.id} className="hover:bg-[#FBF6F0]">
+                      <td className="py-3.5 px-6 text-xs font-semibold text-[#B91C3C]">
                         APT-{apt.id}
                       </td>
-                      <td className="py-3.5 px-6 font-medium text-white">
+                      <td className="py-3.5 px-6 font-medium text-[#0F2342]">
                         {formatDoctorTitle(
                           apt.doctor?.user?.fullName ||
                             apt.doctor?.fullName ||
@@ -1130,15 +1121,15 @@ export default function PatientDashboard() {
                             apt.doctorName
                         )}
                       </td>
-                      <td className="py-3.5 px-6 font-mono text-xs text-slate-300">
+                      <td className="py-3.5 px-6 text-xs text-[#475569]">
                         {apt.appointmentDate} · {apt.timeSlot || 'OPD'}
                       </td>
-                      <td className="py-3.5 px-6 text-slate-300 max-w-xs truncate">
+                      <td className="py-3.5 px-6 text-[#1E293B] max-w-xs truncate">
                         {apt.reason || 'General Consultation'}
                       </td>
                       <td className="py-3.5 px-6">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-mono font-medium border ${getStatusBadge(
+                          className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${getStatusBadge(
                             apt.status
                           )}`}
                         >
@@ -1146,10 +1137,10 @@ export default function PatientDashboard() {
                         </span>
                       </td>
                       <td className="py-3.5 px-6 text-right">
-                        {(apt.status === 'PENDING' || !apt.status) && (
+                        {(apt.status || 'PENDING').toUpperCase() === 'PENDING' && (
                           <button
                             onClick={() => handleCancelAppointment(apt.id)}
-                            className="text-xs font-medium text-rose-300 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -1164,35 +1155,33 @@ export default function PatientDashboard() {
         </div>
       )}
 
-      {/* TAB 3: CLINICAL RECORDS */}
       {activeTab === 'RECORDS' && (
         <div className="space-y-4">
-          <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl px-5 py-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-6 py-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-white">
-                Clinical Records ({filteredRecords.length})
+              <h2 className="text-sm font-semibold text-[#0F2342]">
+                Clinical Visit Notes &amp; Prescriptions ({filteredRecords.length})
               </h2>
-              <p className="text-xs text-slate-400">
-                Filter visit prescriptions and reports by day, week, or exact date.
+              <p className="text-xs text-[#64748B]">
+                Filter records by date or export a PDF copy.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               {[
-                { id: 'ALL', label: 'All Records' },
+                { id: 'ALL', label: 'All' },
                 { id: 'TODAY', label: 'Today' },
                 { id: 'YESTERDAY', label: 'Yesterday' },
-                { id: 'TOMORROW', label: 'Tomorrow' },
                 { id: 'WEEK', label: 'Past 7 Days' },
               ].map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setRecordFilter(opt.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-[8px] text-xs font-medium transition cursor-pointer ${
                     recordFilter === opt.id
-                      ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950'
-                      : 'bg-white/[0.04] text-slate-300 border border-white/10 hover:border-teal-400/35'
+                      ? 'bg-[#B91C3C] text-white'
+                      : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                   }`}
                 >
                   {opt.label}
@@ -1206,259 +1195,76 @@ export default function PatientDashboard() {
                   setRecordCustomDate(e.target.value);
                   setRecordFilter('DATE');
                 }}
-                title="Select specific record date"
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-mono bg-[#070B14] text-white border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-[8px] text-xs bg-[#FFFFFF] border cursor-pointer ${
                   recordFilter === 'DATE'
-                    ? 'border-cyan-400 text-cyan-200'
-                    : 'border-white/15 text-slate-300'
+                    ? 'border-[#B91C3C] text-[#0F2342] font-medium'
+                    : 'border-[#E5E7EB] text-[#1E293B]'
                 }`}
               />
+
+              <button
+                type="button"
+                disabled={filteredRecords.length === 0 || pdfBusyId === 'RECORDS_ALL'}
+                onClick={() =>
+                  handleDownloadPdf(
+                    filteredRecords.map((r) => r.id).filter(Boolean),
+                    'RECORDS_ALL'
+                  )
+                }
+                className="px-3.5 py-1 rounded-[8px] text-xs font-medium bg-[#0F2342] hover:bg-[#0A182E] text-white disabled:opacity-40 cursor-pointer"
+              >
+                {pdfBusyId === 'RECORDS_ALL' ? 'Exporting...' : 'Export PDF'}
+              </button>
             </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4">
-            {filteredRecords.length === 0 ? (
-              <div className="md:col-span-2 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-10 text-center space-y-3 text-sm text-slate-400">
-                <p>
-                  {records.length === 0
-                    ? 'No clinical notes or diagnostic reports uploaded to your chart yet.'
-                    : 'No clinical records found for the selected date or time filter.'}
-                </p>
-                {recordFilter !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => setRecordFilter('ALL')}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
-                  >
-                    Show All Records
-                  </button>
-                )}
-              </div>
-            ) : (
-              filteredRecords.map((rec) => (
+          {filteredRecords.length === 0 ? (
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
+              No clinical records found for this filter.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {filteredRecords.map((rec) => (
                 <div
                   key={rec.id}
-                  className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5"
+                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs text-teal-300 bg-teal-500/15 border border-teal-400/25 px-2 py-0.5 rounded">
-                      REC-{rec.id}
-                    </span>
-                    <span className="font-mono text-xs text-slate-400">
-                      {rec.visitDate?.slice(0, 10) || rec.createdAt?.slice(0, 10) || 'Recent'}
-                    </span>
-                  </div>
-                  <h3 className="font-semibold text-white text-base">
-                    {rec.diagnosis || 'Clinical Visit Summary'}
-                  </h3>
-                  {rec.symptoms && (
-                    <p className="text-xs text-slate-400 mt-1">
-                      Symptoms: {rec.symptoms}
-                    </p>
-                  )}
-                  <p className="text-sm text-slate-200 mt-3 pt-3 border-t border-white/10 leading-relaxed">
-                    {rec.prescription || 'Consultation recorded.'}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: CHRONOLOGICAL MEDICAL HISTORY TIMELINE */}
-      {activeTab === 'TIMELINE' && (
-        <div className="rounded-2xl bg-[#0B1120] border border-white/[0.08] p-6 text-slate-100 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-            <div>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-teal-300">
-                Chronological Health Journey
-              </span>
-              <h2 className="text-lg font-bold text-white mt-0.5">
-                Medical History Timeline ({sortedTimelineRecords.length})
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {sortedTimelineRecords.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => setShowCompareModal(true)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 text-cyan-200 border border-cyan-400/35 hover:bg-cyan-500/25 transition cursor-pointer"
-                >
-                  Compare Visits
-                </button>
-              )}
-
-              {sortedTimelineRecords.length > 0 && (
-                <button
-                  type="button"
-                  disabled={pdfBusyId === 'ALL'}
-                  onClick={() =>
-                    handleDownloadPdf(
-                      sortedTimelineRecords.map((r) => r.id).filter(Boolean),
-                      'ALL'
-                    )
-                  }
-                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-teal-500/15 text-teal-200 border border-teal-400/35 hover:bg-teal-500/25 transition cursor-pointer disabled:opacity-50"
-                >
-                  {pdfBusyId === 'ALL' ? 'Exporting PDF...' : 'Download Full History PDF'}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {sortedTimelineRecords.length === 0 ? (
-            <div className="rounded-xl bg-[#070B14] border border-white/10 p-10 text-center text-xs text-slate-400">
-              No medical timeline entries available yet.
-            </div>
-          ) : (
-            <div className="relative pl-6 border-l border-cyan-400/30 space-y-6">
-              {sortedTimelineRecords.map((rec) => {
-                const rawDate = rec.visitDate || rec.createdAt;
-                const formattedDate = rawDate
-                  ? new Date(rawDate).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })
-                  : 'Date Recorded';
-
-                return (
-                  <div key={rec.id} className="relative">
-                    <span className="absolute -left-[31px] top-3 h-3.5 w-3.5 rounded-full bg-cyan-400 ring-4 ring-[#0B1120]" />
-
-                    <div className="rounded-xl bg-[#070B14] border border-white/10 p-5 space-y-3 hover:border-teal-400/35 transition">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-mono text-xs font-semibold text-cyan-300 bg-cyan-500/10 border border-cyan-400/25 px-2.5 py-0.5 rounded-md">
-                            {formattedDate}
-                          </span>
-                          <span className="font-mono text-[11px] text-teal-300">
-                            REC-{rec.id}
-                          </span>
-                        </div>
-
-                        {rec.id && (
-                          <button
-                            type="button"
-                            disabled={pdfBusyId === rec.id}
-                            onClick={() => handleDownloadPdf([rec.id], rec.id)}
-                            className="px-3 py-1 rounded-lg text-xs font-medium bg-teal-500/15 text-teal-200 border border-teal-400/30 hover:bg-teal-500/25 transition cursor-pointer disabled:opacity-50"
-                          >
-                            {pdfBusyId === rec.id ? 'Downloading...' : 'Download PDF'}
-                          </button>
-                        )}
-                      </div>
-
-                      <h3 className="text-base font-bold text-white">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#B91C3C]">
+                        REC-{rec.id}
+                      </span>
+                      <h3 className="text-base font-semibold text-[#0F2342]">
                         {rec.diagnosis || 'Clinical Consultation'}
                       </h3>
-
-                      {rec.symptoms && (
-                        <p className="text-xs text-slate-300">
-                          <span className="font-semibold text-teal-300">Symptoms:</span>{' '}
-                          {rec.symptoms}
-                        </p>
-                      )}
-
-                      <p className="text-xs text-slate-200 pt-2 border-t border-white/10">
-                        <span className="font-semibold text-cyan-300">Prescription:</span>{' '}
-                        {rec.prescription || 'None recorded'}
-                      </p>
-
-                      {rec.clinicalNotes && (
-                        <p className="text-xs text-slate-400">
-                          <span className="font-semibold text-slate-300">Notes:</span>{' '}
-                          {rec.clinicalNotes}
-                        </p>
-                      )}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 5: CHART CONSENT & ACCESS REQUESTS */}
-      {activeTab === 'CONSENT' && (
-        <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-white">
-                Clinical Record Access &amp; Consent Log
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Approve or revoke physician access to your medical history.
-              </p>
-            </div>
-            <button
-              onClick={fetchDashboardData}
-              className="text-xs font-medium text-teal-300 hover:underline cursor-pointer"
-            >
-              Refresh
-            </button>
-          </div>
-
-          {accessRequests.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-400">
-              No chart access requests logged yet.
-            </div>
-          ) : (
-            <div className="divide-y divide-white/[0.06]">
-              {accessRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-semibold text-sm text-white">
-                        {formatDoctorTitle(req.doctor?.user?.fullName || 'Physician')}
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        ({req.doctor?.specialization || 'Specialist'})
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium border ${getStatusBadge(
-                          req.status
-                        )}`}
-                      >
-                        {req.status}
-                      </span>
-                    </div>
-                    <p className="text-xs font-mono text-slate-400">
-                      Requested: {req.requestedAt?.replace('T', ' ').slice(0, 16) || 'Recent'}
-                    </p>
+                    <button
+                      type="button"
+                      disabled={pdfBusyId === rec.id}
+                      onClick={() => handleDownloadPdf([rec.id], rec.id)}
+                      className="px-3 py-1 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                    >
+                      {pdfBusyId === rec.id ? '...' : 'View / PDF'}
+                    </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {req.status === 'PENDING' && (
-                      <>
-                        <button
-                          onClick={() => handleAccessDecision(req.id, 'GRANTED')}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 cursor-pointer"
-                        >
-                          Grant Access
-                        </button>
-                        <button
-                          onClick={() => handleAccessDecision(req.id, 'REJECTED')}
-                          className="px-3 py-1.5 rounded-lg text-xs font-medium border border-white/15 text-slate-300 hover:bg-white/[0.05] cursor-pointer"
-                        >
-                          Deny
-                        </button>
-                      </>
-                    )}
-                    {req.status === 'GRANTED' && (
-                      <button
-                        onClick={() => handleAccessDecision(req.id, 'REJECTED')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium border border-rose-400/30 text-rose-300 hover:bg-rose-500/10 cursor-pointer"
-                      >
-                        Revoke Access
-                      </button>
-                    )}
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Symptoms:</strong>{' '}
+                    {rec.symptoms || 'Not specified'}
+                  </p>
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Prescription:</strong>{' '}
+                    {rec.prescription || 'None'}
+                  </p>
+                  <div className="flex items-center justify-between text-[11px] text-[#64748B] pt-1">
+                    <span>
+                      {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
+                    </span>
+                    <span>
+                      {rec.visitDate || rec.createdAt
+                        ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
+                        : 'Recorded'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -1467,180 +1273,194 @@ export default function PatientDashboard() {
         </div>
       )}
 
-      {/* TAB 6: HEALTH PROFILE & DIGITAL PASS */}
+      {activeTab === 'TIMELINE' && (
+        <div className="space-y-4">
+          {sortedTimelineRecords.length === 0 ? (
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
+              Your timeline will populate as soon as a doctor logs your first visit note.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {sortedTimelineRecords.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold text-[#B91C3C]">
+                      REC-{rec.id} ·{' '}
+                      {rec.visitDate || rec.createdAt
+                        ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
+                        : 'Visit'}
+                    </span>
+                    <h3 className="text-sm font-semibold text-[#0F2342]">
+                      {rec.diagnosis || 'Consultation'}
+                    </h3>
+                    <p className="text-xs text-[#475569]">
+                      {rec.prescription || rec.symptoms || 'Care note recorded'}
+                    </p>
+                  </div>
+                  <span className="text-xs font-medium text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-3 py-1 rounded-full self-start sm:self-center">
+                    {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'CONSENT' && (
+        <div className="space-y-4">
+          {accessRequests.length === 0 ? (
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
+              No doctor access requests yet. Your health records remain private by default.
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {accessRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-[#0F2342]">
+                      {formatDoctorTitle(req.doctor?.user?.fullName || req.doctorName)}
+                    </h3>
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${getStatusBadge(
+                        req.status
+                      )}`}
+                    >
+                      {req.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#475569]">
+                    {req.reason || 'Consultation record review'}
+                  </p>
+                  <div className="flex gap-2 pt-2 border-t border-[#E5E7EB]">
+                    <button
+                      type="button"
+                      onClick={() => handleAccessDecision(req.id, 'GRANTED')}
+                      className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                    >
+                      Approve Access
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAccessDecision(req.id, 'REVOKED')}
+                      className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 cursor-pointer"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTab === 'PROFILE' && (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-5">
             <PatientIdCard
-              patientCode={patientProfile?.patientCode || 'MED-PAT-ACTIVE'}
+              patientCode={patientProfile?.patientCode || 'MED-PAT-10001'}
               fullName={patientFullName}
-              bloodGroup={bloodGroup || 'Not Set'}
-              status="ACTIVE"
+              bloodGroup={bloodGroup || 'O+'}
+              gender={patientProfile?.gender || 'Not Specified'}
+              status={patientProfile?.status || 'ACTIVE'}
               consentCount={grantedAccessCount}
             />
-
-            <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-teal-300">
-                    Emergency Readiness
-                  </span>
-                  <h3 className="text-sm font-bold text-white mt-0.5">
-                    Clinical Alert Card
-                  </h3>
-                </div>
-                <span className="px-2.5 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-                  SYNCED
-                </span>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Account Holder</span>
-                  <span className="font-semibold text-white">{patientFullName}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Registered Email</span>
-                  <span className="font-mono text-slate-300">{patientEmail}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Allergy Alert</span>
-                  <span
-                    className={`font-semibold ${
-                      allergies && allergies.toLowerCase() !== 'none'
-                        ? 'text-amber-300'
-                        : 'text-emerald-300'
-                    }`}
-                  >
-                    {allergies || 'None reported'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Chronic Care</span>
-                  <span className="font-semibold text-cyan-300">
-                    {chronicConditions || 'None reported'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Emergency Contact</span>
-                  <span className="font-mono text-slate-200">
-                    {emergencyContact || 'Not added yet'}
-                  </span>
-                </div>
-              </div>
-            </div>
           </div>
 
-          <div className="lg:col-span-7 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-6">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-5">
-              <div>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-teal-300">
-                  Patient Intake Vault
-                </span>
-                <h2 className="text-lg font-bold text-white mt-0.5">
-                  Clinical Intake &amp; Emergency Profile
-                </h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Updates reflect immediately on your Digital Health Pass and during doctor visits.
-                </p>
-              </div>
-            </div>
+          <form
+            onSubmit={handleUpdateProfile}
+            className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4"
+          >
+            <h2 className="text-base font-semibold text-[#0F2342]">
+              Update Health Profile
+            </h2>
+            <p className="text-xs text-[#64748B]">
+              Account: {patientEmail}
+            </p>
 
-            <form onSubmit={handleUpdateProfile} className="space-y-5">
+            <div className="grid sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-2">
-                  Blood Group (Quick Select or Type)
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Blood Group
                 </label>
-                <div className="flex flex-wrap gap-1.5 mb-2.5">
-                  {BLOOD_GROUPS.map((bg) => (
-                    <button
-                      key={bg}
-                      type="button"
-                      onClick={() => setBloodGroup(bg)}
-                      className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold border transition cursor-pointer ${
-                        bloodGroup.toUpperCase() === bg
-                          ? 'bg-teal-400 text-slate-950 border-teal-400'
-                          : 'bg-[#070B14] text-slate-300 border-white/10 hover:border-teal-400/40'
-                      }`}
-                    >
-                      {bg}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
+                <select
                   value={bloodGroup}
                   onChange={(e) => setBloodGroup(e.target.value)}
-                  placeholder="e.g., O+"
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
-                />
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Emergency Contact (Name &amp; Phone)
-                  </label>
-                  <input
-                    type="text"
-                    value={emergencyContact}
-                    onChange={(e) => setEmergencyContact(e.target.value)}
-                    placeholder="e.g., Vinay Agarkar · +91 98XXXXXXXX"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Residential City / Address
-                  </label>
-                  <input
-                    type="text"
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="e.g., Pune, Maharashtra"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Known Drug or Food Allergies
-                </label>
-                <input
-                  type="text"
-                  value={allergies}
-                  onChange={(e) => setAllergies(e.target.value)}
-                  placeholder="e.g., Penicillin, Sulfa drugs, Peanuts, or None"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Chronic Conditions &amp; Ongoing Care
-                </label>
-                <input
-                  type="text"
-                  value={chronicConditions}
-                  onChange={(e) => setChronicConditions(e.target.value)}
-                  placeholder="e.g., Mild Asthma, Thyroid, Hypertension, or None"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#070B14] text-white border border-white/15 rounded-xl focus:outline-none focus:border-teal-400"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-6 py-2.5 text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 rounded-xl hover:brightness-110 transition disabled:opacity-50 cursor-pointer"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
                 >
-                  {submitting ? 'Saving Profile...' : 'Save Health Profile →'}
-                </button>
+                  <option value="">Select</option>
+                  {BLOOD_GROUPS.map((bg) => (
+                    <option key={bg} value={bg}>
+                      {bg}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Emergency Contact
+                </label>
+                <input
+                  type="text"
+                  value={emergencyContact}
+                  onChange={(e) => setEmergencyContact(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                Allergies
+              </label>
+              <input
+                type="text"
+                value={allergies}
+                onChange={(e) => setAllergies(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                Chronic Conditions
+              </label>
+              <input
+                type="text"
+                value={chronicConditions}
+                onChange={(e) => setChronicConditions(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                Address
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white disabled:opacity-50 cursor-pointer"
+            >
+              {submitting ? 'Saving...' : 'Save Health Profile'}
+            </button>
+          </form>
         </div>
       )}
 
@@ -1651,11 +1471,7 @@ export default function PatientDashboard() {
         />
       )}
 
-      <AiHealthAssistant
-        mode="patient"
-        records={sortedTimelineRecords}
-        patientProfile={patientProfile}
-      />
+      <AiHealthAssistant />
     </Layout>
   );
 }

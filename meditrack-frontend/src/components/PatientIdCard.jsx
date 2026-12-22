@@ -2,73 +2,92 @@ export default function PatientIdCard({
   patientCode = 'MED-PAT-10001',
   fullName = 'Verified Patient',
   bloodGroup = 'O+',
+  gender = 'Not Specified',
   status = 'APPROVED',
   consentCount = 1,
 }) {
   return (
-    <div className="relative rounded-2xl p-6 bg-gradient-to-br from-slate-900 via-[#0B1628] to-slate-950 border border-teal-400/30 shadow-2xl shadow-teal-500/10 overflow-hidden">
-      {/* Subtle Geometric Background Pattern */}
-      <svg
-        aria-hidden="true"
-        className="absolute right-0 top-0 h-full w-48 opacity-15 pointer-events-none"
-        viewBox="0 0 200 200"
-        fill="none"
-      >
-        <circle cx="150" cy="40" r="80" stroke="#2DD4BF" strokeWidth="1.5" />
-        <circle cx="150" cy="40" r="52" stroke="#38BDF8" strokeWidth="1" />
-        <path d="M90 160 L190 60" stroke="#2DD4BF" strokeWidth="1" />
-      </svg>
-
-      {/* Top Row */}
-      <div className="relative flex items-center justify-between">
+    <div className="relative rounded-[14px] bg-[#FFFFFF] border border-[#E5E7EB] shadow-sm overflow-hidden font-sans">
+      <div className="bg-[#0F2342] px-5 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-teal-400 to-cyan-300 text-slate-950 font-mono text-xs font-extrabold flex items-center justify-center">
+          <div className="w-8 h-8 rounded-[8px] bg-[#B91C3C] text-white text-xs font-semibold flex items-center justify-center shrink-0">
             MT
           </div>
           <div>
-            <p className="text-xs font-bold tracking-tight text-white">
+            <p className="text-[13px] font-semibold tracking-tight text-white leading-none">
               MediTrack Health Pass
             </p>
-            <p className="font-mono text-[10px] text-slate-400">
-              PORTABLE CLINICAL IDENTITY
+            <p className="text-[10px] text-[#CBD5E1] uppercase tracking-wider mt-0.5">
+              Portable Clinical Identity
             </p>
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 font-mono text-[10px] font-semibold text-emerald-300">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#193259] border border-white/15 text-[10px] font-medium text-white shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#B91C3C]" />
           {status}
         </span>
       </div>
 
-      {/* Patient Code & Holder */}
-      <div className="relative mt-6 space-y-1">
-        <p className="font-mono text-[10px] uppercase tracking-widest text-teal-300">
-          Clinical Identifier
-        </p>
-        <p className="font-mono text-xl sm:text-2xl font-bold tracking-wider text-white">
-          {patientCode}
-        </p>
-        <p className="text-sm font-medium text-slate-300 pt-1">{fullName}</p>
+      <div className="p-5 space-y-5 bg-[#FFFFFF]">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B91C3C]">
+              Patient Name
+            </p>
+            <p className="text-lg font-semibold text-[#0F2342] truncate">
+              {fullName}
+            </p>
+            <p className="text-[11px] font-medium text-[#64748B] tracking-wide">
+              ID: <span className="text-[#0F2342] font-semibold">{patientCode}</span>
+            </p>
+          </div>
+
+          <div className="w-12 h-12 rounded-[8px] bg-[#FBF6F0] border border-[#E5E7EB] flex items-center justify-center text-[10px] font-semibold text-[#0F2342]/70 shrink-0">
+            ID
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-[#E5E7EB] grid grid-cols-4 gap-3 text-xs">
+          <div>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+              Blood
+            </span>
+            <span className="font-semibold text-[#0F2342] mt-0.5 block">
+              {bloodGroup}
+            </span>
+          </div>
+
+          <div>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+              Gender
+            </span>
+            <span className="font-semibold text-[#0F2342] mt-0.5 block truncate">
+              {gender}
+            </span>
+          </div>
+
+          <div>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+              Access
+            </span>
+            <span className="font-semibold text-[#B91C3C] mt-0.5 block">
+              {consentCount} Active
+            </span>
+          </div>
+
+          <div className="text-right">
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+              Mode
+            </span>
+            <span className="font-semibold text-[#0F2342] mt-0.5 block">
+              Consent-First
+            </span>
+          </div>
+        </div>
       </div>
 
-      {/* Bottom Metadata Bar */}
-      <div className="relative mt-6 pt-4 border-t border-white/10 grid grid-cols-3 gap-3 font-mono text-xs">
-        <div>
-          <span className="block text-[10px] text-slate-500">BLOOD</span>
-          <span className="font-semibold text-white">{bloodGroup}</span>
-        </div>
-        <div>
-          <span className="block text-[10px] text-slate-500">CHART ACCESS</span>
-          <span className="font-semibold text-teal-300">
-            {consentCount} Active
-          </span>
-        </div>
-        <div className="text-right">
-          <span className="block text-[10px] text-slate-500">EHR MODE</span>
-          <span className="font-semibold text-cyan-300">Consent-First</span>
-        </div>
-      </div>
+      <div className="h-1.5 bg-[#B91C3C]" />
     </div>
   );
 }

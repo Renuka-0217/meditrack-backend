@@ -4,7 +4,6 @@ import Layout from '../components/Layout';
 
 const API = 'https://meditrack-backend-fee1.onrender.com/api/admin';
 
-
 const USER_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
   'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=200&q=80',
@@ -49,10 +48,10 @@ export default function AdminDashboard() {
 
   const [users, setUsers] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
-  const [activeTab, setActiveTab] = useState('approvals'); // approvals | directory | audits
+  const [activeTab, setActiveTab] = useState('approvals');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [accountSearch, setAccountSearch] = useState('');
-  const [timeFilter, setTimeFilter] = useState('TODAY'); // TODAY | YESTERDAY | WEEK | ALL | DATE
+  const [timeFilter, setTimeFilter] = useState('TODAY');
   const [customDate, setCustomDate] = useState(() => getLocalDateKey(new Date()));
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -234,24 +233,23 @@ export default function AdminDashboard() {
       <div className="space-y-8">
         {message.text && (
           <div
-            className={`p-4 rounded-2xl border text-xs font-medium flex items-center justify-between gap-3 ${
+            className={`p-4 rounded-[10px] border text-[13px] font-medium flex items-center justify-between gap-3 ${
               message.type === 'error'
-                ? 'bg-rose-500/10 border-rose-400/30 text-rose-300'
-                : 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300'
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-[#EEF2F6] border-[#CBD5E1] text-[#0F2342]'
             }`}
           >
             <span>{message.text}</span>
             <button
               type="button"
               onClick={() => setMessage({ type: '', text: '' })}
-              className="text-[11px] underline cursor-pointer shrink-0"
+              className="text-xs underline cursor-pointer shrink-0"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Top Tabs + Summary Cards */}
         <section className="space-y-6">
           <div className="flex flex-wrap gap-2">
             {[
@@ -263,10 +261,10 @@ export default function AdminDashboard() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                className={`px-4 py-2.5 rounded-[8px] text-[13px] font-medium transition-colors cursor-pointer ${
                   activeTab === tab.id
-                    ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/15'
-                    : 'bg-[#0B1120] text-slate-300 border border-white/10 hover:border-teal-400/40'
+                    ? 'bg-[#B91C3C] text-white'
+                    : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                 }`}
               >
                 {tab.label}
@@ -275,56 +273,56 @@ export default function AdminDashboard() {
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 space-y-2">
-              <span className="font-mono text-[11px] text-amber-300">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
                 AWAITING APPROVAL
               </span>
-              <p className="text-3xl font-extrabold text-white font-mono">
+              <p className="text-3xl font-semibold text-[#0F2342]">
                 {pendingUsers.length}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#64748B]">
                 New accounts waiting for review
               </p>
             </div>
 
-            <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 space-y-2">
-              <span className="font-mono text-[11px] text-cyan-300">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#0F2342]">
                 APPROVED DOCTORS
               </span>
-              <p className="text-3xl font-extrabold text-white font-mono">
+              <p className="text-3xl font-semibold text-[#0F2342]">
                 {approvedDoctors.length}
               </p>
-              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[#EEF2F6] overflow-hidden">
                 <div
-                  className="h-full bg-cyan-400 rounded-full"
+                  className="h-full bg-[#0F2342] rounded-full"
                   style={{ width: `${doctorShare}%` }}
                 />
               </div>
             </div>
 
-            <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 space-y-2">
-              <span className="font-mono text-[11px] text-teal-300">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#B91C3C]">
                 VERIFIED PATIENTS
               </span>
-              <p className="text-3xl font-extrabold text-white font-mono">
+              <p className="text-3xl font-semibold text-[#0F2342]">
                 {approvedPatients.length}
               </p>
-              <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-[#EEF2F6] overflow-hidden">
                 <div
-                  className="h-full bg-teal-400 rounded-full"
+                  className="h-full bg-[#B91C3C] rounded-full"
                   style={{ width: `${patientShare}%` }}
                 />
               </div>
             </div>
 
-            <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-5 space-y-2">
-              <span className="font-mono text-[11px] text-rose-300">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
                 EMERGENCY ACCESS ALERTS
               </span>
-              <p className="text-3xl font-extrabold text-white font-mono">
+              <p className="text-3xl font-semibold text-[#0F2342]">
                 {emergencyAudits.length}
               </p>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#64748B]">
                 Urgent record unlocks logged
               </p>
             </div>
@@ -332,20 +330,19 @@ export default function AdminDashboard() {
         </section>
 
         {loading ? (
-          <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-10 text-center font-mono text-xs text-slate-400">
+          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-[13px] text-[#64748B]">
             Loading hospital records...
           </div>
         ) : (
           <>
-            {/* TAB 1: PENDING APPROVAL QUEUE */}
             {activeTab === 'approvals' && (
               <section className="space-y-4">
-                <h2 className="text-lg font-bold text-white">
+                <h2 className="text-lg font-semibold text-[#0F2342]">
                   Pending Doctor &amp; Patient Approvals
                 </h2>
 
                 {pendingUsers.length === 0 ? (
-                  <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center text-xs text-slate-400">
+                  <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center text-[13px] text-[#64748B]">
                     All doctor and patient registrations have been reviewed.
                   </div>
                 ) : (
@@ -353,53 +350,49 @@ export default function AdminDashboard() {
                     {pendingUsers.map((u, idx) => (
                       <div
                         key={u.id}
-                        className="bg-[#0B1120] border border-white/[0.08] hover:border-teal-400/30 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition"
+                        className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#B91C3C]/50 rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4 transition-colors"
                       >
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between font-mono text-[11px]">
-                            <span
-                              className={`px-2.5 py-0.5 rounded font-bold ${
-                                u.role === 'DOCTOR'
-                                  ? 'bg-cyan-500/15 text-cyan-300'
-                                  : 'bg-teal-500/15 text-teal-300'
-                              }`}
-                            >
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="px-2.5 py-0.5 rounded-[6px] font-semibold bg-[#FDECE8] text-[#B91C3C]">
                               {u.role}
                             </span>
-                            <span className="text-amber-300">STATUS: PENDING</span>
+                            <span className="font-medium text-amber-700">
+                              STATUS: PENDING
+                            </span>
                           </div>
                           <div className="flex items-center gap-3 pt-1">
                             <img
                               src={USER_AVATARS[(u.id || idx) % USER_AVATARS.length]}
                               alt={u.fullName}
-                              className="w-10 h-10 rounded-full object-cover ring-2 ring-teal-400/30 shrink-0"
+                              className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
                             />
                             <div>
-                              <h3 className="text-base font-bold text-white">
+                              <h3 className="text-base font-semibold text-[#0F2342]">
                                 {u.fullName}
                               </h3>
-                              <p className="text-xs text-slate-400">{u.email}</p>
+                              <p className="text-xs text-[#64748B]">{u.email}</p>
                             </div>
                           </div>
                           {u.licenseNumber && (
-                            <p className="font-mono text-xs text-teal-300 pt-1">
+                            <p className="text-xs font-semibold text-[#B91C3C] pt-1">
                               License ID: {u.licenseNumber} · {u.specialization}
                             </p>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2.5 pt-3 border-t border-white/10">
+                        <div className="flex items-center gap-2.5 pt-3 border-t border-[#E5E7EB]">
                           <button
                             type="button"
                             onClick={() => handleStatusChange(u.id, 'APPROVED')}
-                            className="flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 hover:brightness-110 transition-all cursor-pointer"
+                            className="flex-1 py-2 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white transition-colors cursor-pointer"
                           >
                             Approve Account
                           </button>
                           <button
                             type="button"
                             onClick={() => handleStatusChange(u.id, 'SUSPENDED')}
-                            className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-400/30 hover:bg-rose-500/25 transition-all cursor-pointer"
+                            className="px-4 py-2 rounded-[8px] text-[13px] font-medium bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer"
                           >
                             Reject
                           </button>
@@ -411,20 +404,18 @@ export default function AdminDashboard() {
               </section>
             )}
 
-            {/* TAB 2: COMPLETE USER DIRECTORY */}
             {activeTab === 'directory' && (
               <section className="space-y-4">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div>
-                    <h2 className="text-lg font-bold text-white">
+                    <h2 className="text-lg font-semibold text-[#0F2342]">
                       Registered Doctor &amp; Patient Accounts
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-[#64748B] mt-0.5">
                       Showing {filteredUsers.length} of {users.length} registered accounts.
                     </p>
                   </div>
 
-                  {/* Upper-Right Search Input + Role Filter Buttons */}
                   <div className="flex flex-wrap items-center gap-2.5">
                     <div className="relative min-w-[230px] sm:min-w-[270px]">
                       <input
@@ -433,14 +424,14 @@ export default function AdminDashboard() {
                         onChange={(e) => setAccountSearch(e.target.value)}
                         placeholder="Search doctor or account by name..."
                         aria-label="Search doctor or account by name"
-                        className="w-full pl-3.5 pr-8 py-1.5 rounded-xl text-xs bg-[#0B1120] text-white placeholder-slate-500 border border-white/15 focus:outline-none focus:border-teal-400"
+                        className="w-full pl-3.5 pr-8 py-1.5 rounded-[8px] text-[13px] bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
                       />
                       {accountSearch && (
                         <button
                           type="button"
                           onClick={() => setAccountSearch('')}
                           title="Clear search"
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white cursor-pointer"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#64748B] hover:text-[#0F2342] cursor-pointer"
                         >
                           ✕
                         </button>
@@ -453,10 +444,10 @@ export default function AdminDashboard() {
                           key={r}
                           type="button"
                           onClick={() => setRoleFilter(r)}
-                          className={`px-3 py-1.5 rounded-lg font-mono text-[11px] font-semibold cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
                             roleFilter === r
-                              ? 'bg-teal-400 text-slate-950'
-                              : 'bg-[#0B1120] text-slate-300 border border-white/10 hover:border-teal-400/40'
+                              ? 'bg-[#0F2342] text-white'
+                              : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                           }`}
                         >
                           {r}
@@ -467,8 +458,8 @@ export default function AdminDashboard() {
                 </div>
 
                 {filteredUsers.length === 0 ? (
-                  <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center space-y-3">
-                    <p className="text-xs text-slate-400">
+                  <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center space-y-3">
+                    <p className="text-[13px] text-[#64748B]">
                       No matching doctor or account found for &ldquo;{accountSearch}&rdquo;.
                     </p>
                     <button
@@ -477,16 +468,16 @@ export default function AdminDashboard() {
                         setAccountSearch('');
                         setRoleFilter('ALL');
                       }}
-                      className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
+                      className="px-4 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
                     >
                       Reset Filters
                     </button>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0B1120]">
-                    <table className="w-full text-left border-collapse text-xs">
+                  <div className="overflow-x-auto rounded-[12px] border border-[#E5E7EB] bg-[#FFFFFF] shadow-sm">
+                    <table className="w-full text-left border-collapse text-[13px]">
                       <thead>
-                        <tr className="border-b border-white/10 font-mono text-[11px] text-slate-400 uppercase">
+                        <tr className="border-b border-[#E5E7EB] bg-[#F8F9FA] text-[11px] font-semibold text-[#0F2342] uppercase tracking-wider">
                           <th className="py-3.5 px-4">Name</th>
                           <th className="py-3.5 px-4">Role</th>
                           <th className="py-3.5 px-4">ID / Department</th>
@@ -494,36 +485,36 @@ export default function AdminDashboard() {
                           <th className="py-3.5 px-4 text-right">Account Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/[0.06]">
+                      <tbody className="divide-y divide-[#E5E7EB]">
                         {filteredUsers.map((u, idx) => (
-                          <tr key={u.id} className="hover:bg-white/[0.02]">
+                          <tr key={u.id} className="hover:bg-[#FBF6F0]">
                             <td className="py-3.5 px-4">
                               <div className="flex items-center gap-3">
                                 <img
                                   src={USER_AVATARS[(u.id || idx) % USER_AVATARS.length]}
                                   alt={u.fullName}
-                                  className="w-8 h-8 rounded-full object-cover ring-1 ring-white/15 shrink-0"
+                                  className="w-8 h-8 rounded-full object-cover border border-[#E5E7EB] shrink-0"
                                 />
                                 <div>
-                                  <p className="font-semibold text-white">{u.fullName}</p>
-                                  <p className="text-[11px] text-slate-400">{u.email}</p>
+                                  <p className="font-semibold text-[#0F2342]">{u.fullName}</p>
+                                  <p className="text-xs text-[#64748B]">{u.email}</p>
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-cyan-300">
+                            <td className="py-3.5 px-4 text-xs font-semibold text-[#B91C3C]">
                               {u.role}
                             </td>
-                            <td className="py-3.5 px-4 font-mono text-[11px] text-slate-300">
+                            <td className="py-3.5 px-4 text-xs text-[#1E293B]">
                               {u.patientCode || u.specialization || 'Hospital Admin'}
                             </td>
                             <td className="py-3.5 px-4">
                               <span
-                                className={`font-mono text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                                   u.status === 'APPROVED'
-                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    ? 'bg-[#EEF2F6] text-[#0F2342]'
                                     : u.status === 'PENDING'
-                                    ? 'bg-amber-500/15 text-amber-300'
-                                    : 'bg-rose-500/15 text-rose-300'
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                    : 'bg-rose-50 text-rose-800 border border-rose-200'
                                 }`}
                               >
                                 {u.status}
@@ -539,7 +530,7 @@ export default function AdminDashboard() {
                                       u.status === 'APPROVED' ? 'SUSPENDED' : 'APPROVED'
                                     )
                                   }
-                                  className="px-3 py-1 rounded-lg font-mono text-[11px] bg-white/[0.06] hover:bg-teal-400 text-slate-200 hover:text-slate-950 transition-all cursor-pointer"
+                                  className="px-3 py-1 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#B91C3C] text-[#0F2342] hover:text-white border border-[#E5E7EB] transition-colors cursor-pointer"
                                 >
                                   {u.status === 'APPROVED' ? 'Suspend' : 'Approve'}
                                 </button>
@@ -554,20 +545,18 @@ export default function AdminDashboard() {
               </section>
             )}
 
-            {/* TAB 3: HOSPITAL ACTIVITY HISTORY WITH UPPER-RIGHT DATE & PERIOD SORTING */}
             {activeTab === 'audits' && (
               <section className="space-y-4">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#0B1120] border border-white/[0.08] rounded-2xl p-4 sm:p-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 sm:p-5 shadow-sm">
                   <div>
-                    <h2 className="text-lg font-bold text-white">
+                    <h2 className="text-lg font-semibold text-[#0F2342]">
                       Hospital Activity History
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
+                    <p className="text-xs text-[#64748B] mt-0.5">
                       Showing {filteredLogs.length} of {auditLogs.length} recorded events. Choose a period or date on the right.
                     </p>
                   </div>
 
-                  {/* Upper-Right Time & Date Filter Controls */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {[
                       { id: 'TODAY', label: 'Today' },
@@ -579,10 +568,10 @@ export default function AdminDashboard() {
                         key={opt.id}
                         type="button"
                         onClick={() => setTimeFilter(opt.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        className={`px-3 py-1.5 rounded-[8px] text-xs font-medium transition-colors cursor-pointer ${
                           timeFilter === opt.id
-                            ? 'bg-gradient-to-r from-teal-400 to-cyan-400 text-slate-950 shadow'
-                            : 'bg-white/[0.04] text-slate-300 border border-white/10 hover:border-teal-400/40'
+                            ? 'bg-[#B91C3C] text-white'
+                            : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
                         }`}
                       >
                         {opt.label}
@@ -597,25 +586,25 @@ export default function AdminDashboard() {
                         setTimeFilter('DATE');
                       }}
                       title="Filter by specific date"
-                      className={`px-3 py-1.5 rounded-xl text-xs font-mono bg-[#070B14] text-white border transition cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-[8px] text-xs bg-[#FFFFFF] border transition-colors cursor-pointer ${
                         timeFilter === 'DATE'
-                          ? 'border-cyan-400 text-cyan-200'
-                          : 'border-white/15 text-slate-300'
+                          ? 'border-[#B91C3C] text-[#0F2342] font-medium'
+                          : 'border-[#E5E7EB] text-[#1E293B]'
                       }`}
                     />
                   </div>
                 </div>
 
                 {filteredLogs.length === 0 ? (
-                  <div className="bg-[#0B1120] border border-white/[0.08] rounded-2xl p-8 text-center space-y-3">
-                    <p className="text-xs text-slate-400">
+                  <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center space-y-3">
+                    <p className="text-[13px] text-[#64748B]">
                       No activity recorded for this selected time or date.
                     </p>
                     {timeFilter !== 'ALL' && (
                       <button
                         type="button"
                         onClick={() => setTimeFilter('ALL')}
-                        className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-teal-400/15 text-teal-300 border border-teal-400/30 hover:bg-teal-400/25 cursor-pointer"
+                        className="px-4 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
                       >
                         View All History
                       </button>
@@ -631,32 +620,34 @@ export default function AdminDashboard() {
                       return (
                         <div
                           key={log.id}
-                          className={`rounded-2xl p-4 border flex flex-wrap items-center justify-between gap-3 ${
+                          className={`rounded-[10px] p-4 border flex flex-wrap items-center justify-between gap-3 ${
                             isEmergency
-                              ? 'bg-amber-500/10 border-amber-400/40'
-                              : 'bg-[#0B1120] border-white/10'
+                              ? 'bg-amber-50 border-amber-200'
+                              : 'bg-[#FFFFFF] border-[#E5E7EB]'
                           }`}
                         >
                           <div className="space-y-1">
                             <div className="flex items-center gap-2.5">
                               <span
-                                className={`text-xs font-bold ${
-                                  isEmergency ? 'text-amber-300' : 'text-teal-300'
+                                className={`text-xs font-semibold ${
+                                  isEmergency ? 'text-amber-800' : 'text-[#0F2342]'
                                 }`}
                               >
                                 {friendlyAction}
                               </span>
-                              <span className="font-mono text-[11px] text-slate-500">
+                              <span className="text-[11px] text-[#64748B]">
                                 · #{log.id}
                               </span>
                             </div>
-                            <p className="text-xs text-slate-300">
+                            <p className="text-xs text-[#475569]">
                               {log.details || log.description || 'Recorded hospital activity'}
                             </p>
                           </div>
 
-                          <div className="text-right font-mono text-[11px] text-slate-400">
-                            <p>{log.actorEmail || log.performedBy || 'System'}</p>
+                          <div className="text-right text-[11px] text-[#64748B]">
+                            <p className="font-semibold text-[#0F2342]">
+                              {log.actorEmail || log.performedBy || 'System'}
+                            </p>
                             <p>
                               {log.timestamp || log.createdAt
                                 ? new Date(log.timestamp || log.createdAt).toLocaleString()

@@ -1,6 +1,5 @@
 const API_BASE = import.meta.env.VITE_API_URL || 'https://meditrack-backend-fee1.onrender.com';
 
-
 export async function exportRecordsToPdf(recordIds) {
   const ids = Array.isArray(recordIds)
     ? recordIds.filter(Boolean)
@@ -26,7 +25,8 @@ export async function exportRecordsToPdf(recordIds) {
   });
 
   if (!res.ok) {
-    throw new Error(`PDF download failed (${res.status}).`);
+    const errText = await res.text().catch(() => '');
+    throw new Error(errText || `PDF download failed (${res.status}).`);
   }
 
   const blob = await res.blob();

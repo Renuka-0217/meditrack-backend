@@ -34,37 +34,35 @@ export default function ReportComparisonModal({ records = [], onClose }) {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#070B14] border border-white/15 text-slate-100 p-6 space-y-6 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F2342]/55 p-4 font-sans">
+      <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-[12px] bg-[#FFFFFF] border border-[#E5E7EB] text-[#1E293B] p-6 space-y-6 shadow-xl">
+        <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-4">
           <div>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-violet-300">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
               Side-by-Side Clinical Diff
             </span>
-            <h2 className="text-xl font-bold text-white mt-0.5">
+            <h2 className="text-xl font-semibold text-[#0F2342] mt-0.5">
               Smart Report Comparison
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white/[0.06] text-slate-300 border border-white/10 hover:border-rose-400/40 hover:text-rose-200 transition cursor-pointer"
+            className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#B91C3C] hover:text-white hover:border-[#B91C3C] transition cursor-pointer"
           >
             Close
           </button>
         </div>
 
-        {/* Record Selectors */}
         <div className="grid sm:grid-cols-2 gap-4">
-          <div className="rounded-xl bg-[#0D1322] border border-white/10 p-3.5">
-            <label className="block font-mono text-[11px] text-cyan-300 mb-1.5">
+          <div className="rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB] p-3.5">
+            <label className="block text-[11px] font-semibold text-[#0F2342] mb-1.5">
               Baseline Visit (Record A)
             </label>
             <select
               value={leftId}
               onChange={(e) => setLeftId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-white/15 text-xs text-white focus:outline-none focus:border-cyan-400"
+              className="w-full px-3 py-2 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-xs text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
             >
               {sorted.map((rec) => (
                 <option key={rec.id} value={rec.id}>
@@ -74,14 +72,14 @@ export default function ReportComparisonModal({ records = [], onClose }) {
             </select>
           </div>
 
-          <div className="rounded-xl bg-[#0D1322] border border-white/10 p-3.5">
-            <label className="block font-mono text-[11px] text-teal-300 mb-1.5">
+          <div className="rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB] p-3.5">
+            <label className="block text-[11px] font-semibold text-[#B91C3C] mb-1.5">
               Follow-Up / Latest Visit (Record B)
             </label>
             <select
               value={rightId}
               onChange={(e) => setRightId(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-white/15 text-xs text-white focus:outline-none focus:border-teal-400"
+              className="w-full px-3 py-2 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-xs text-[#1E293B] focus:outline-none focus:border-[#B91C3C]"
             >
               {sorted.map((rec) => (
                 <option key={rec.id} value={rec.id}>
@@ -92,7 +90,6 @@ export default function ReportComparisonModal({ records = [], onClose }) {
           </div>
         </div>
 
-        {/* Comparison Table */}
         <div className="space-y-3">
           {fields.map((f) => {
             const valA = (leftRec?.[f.key] || (f.altKey ? leftRec?.[f.altKey] : '') || '').trim();
@@ -102,21 +99,21 @@ export default function ReportComparisonModal({ records = [], onClose }) {
             return (
               <div
                 key={f.key}
-                className={`rounded-xl border p-4 transition ${
+                className={`rounded-[10px] border p-4 transition ${
                   changed
-                    ? 'bg-violet-500/[0.06] border-violet-400/35'
-                    : 'bg-[#0D1322] border-white/10'
+                    ? 'bg-[#FBF6F0] border-[#B91C3C]/40'
+                    : 'bg-[#FFFFFF] border-[#E5E7EB]'
                 }`}
               >
                 <div className="flex items-center justify-between mb-2.5">
-                  <span className="font-mono text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#0F2342]">
                     {f.label}
                   </span>
                   <span
-                    className={`font-mono text-[10px] px-2 py-0.5 rounded-full border ${
+                    className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${
                       changed
-                        ? 'bg-violet-500/20 text-violet-200 border-violet-400/35'
-                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                        ? 'bg-[#B91C3C]/10 text-[#B91C3C] border-[#B91C3C]/25'
+                        : 'bg-[#FBF6F0] text-[#0F2342] border-[#E5E7EB]'
                     }`}
                   >
                     {changed ? 'UPDATED BETWEEN VISITS' : 'UNCHANGED'}
@@ -124,20 +121,20 @@ export default function ReportComparisonModal({ records = [], onClose }) {
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4 text-xs">
-                  <div className="rounded-lg bg-[#070B14]/80 border border-white/[0.06] p-3">
-                    <p className="font-mono text-[10px] text-cyan-300 mb-1">
+                  <div className="rounded-[8px] bg-[#FBF6F0] border border-[#E5E7EB] p-3">
+                    <p className="text-[10px] font-semibold text-[#0F2342] mb-1">
                       REC-{leftRec?.id ?? '—'} · {formatDate(leftRec)}
                     </p>
-                    <p className="text-slate-200 leading-relaxed whitespace-pre-line">
+                    <p className="text-[#1E293B] leading-relaxed whitespace-pre-line">
                       {valA || 'Not specified'}
                     </p>
                   </div>
 
-                  <div className="rounded-lg bg-[#070B14]/80 border border-white/[0.06] p-3">
-                    <p className="font-mono text-[10px] text-teal-300 mb-1">
+                  <div className="rounded-[8px] bg-[#FBF6F0] border border-[#E5E7EB] p-3">
+                    <p className="text-[10px] font-semibold text-[#B91C3C] mb-1">
                       REC-{rightRec?.id ?? '—'} · {formatDate(rightRec)}
                     </p>
-                    <p className="text-slate-200 leading-relaxed whitespace-pre-line">
+                    <p className="text-[#1E293B] leading-relaxed whitespace-pre-line">
                       {valB || 'Not specified'}
                     </p>
                   </div>
