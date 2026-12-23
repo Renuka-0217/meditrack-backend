@@ -96,9 +96,11 @@ export default function Login() {
     <div className="min-h-screen bg-[#FBF6F0] text-[#1E293B] font-sans flex flex-col justify-between selection:bg-[#B91C3C]/15 selection:text-[#0F2342]">
       <header className="max-w-6xl w-full mx-auto px-6 h-16 flex items-center justify-between border-b border-[#E5E7EB] bg-[#FFFFFF]">
         <Link to="/" className="flex items-center gap-3 group">
-          <div className="w-8 h-8 rounded-[8px] bg-[#B91C3C] text-white text-xs font-semibold flex items-center justify-center">
-            MT
-          </div>
+          <img
+            src="/medicare-logo.jpeg"
+            alt="MediCare Hospital"
+            className="w-9 h-9 rounded-[8px] object-contain border border-[#E5E7EB] bg-white p-0.5"
+          />
           <div>
             <span className="font-semibold tracking-tight text-[#0F2342] text-base block leading-none">
               MediTrack
@@ -138,10 +140,12 @@ export default function Login() {
                   : 'Access your prescriptions, book appointments effortlessly, and share records only with doctors you trust.'}
               </p>
 
-              <div className="mt-4 h-36 rounded-[10px] bg-[#162F54] border border-white/10 flex items-center justify-center text-center px-4">
-                <span className="text-[11px] text-[#CBD5E1]">
-                  Clinical photo slot — add hospital / doctor image here later
-                </span>
+              <div className="mt-4 h-36 rounded-[10px] overflow-hidden border border-white/10 bg-[#162F54]">
+                <img
+                  src="/hospital-reception.jpeg"
+                  alt="MediCare Hospital reception and admissions desk"
+                  className="w-full h-full object-cover"
+                />
               </div>
             </div>
 

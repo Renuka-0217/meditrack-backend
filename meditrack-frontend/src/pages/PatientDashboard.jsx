@@ -1363,7 +1363,7 @@ export default function PatientDashboard() {
 
       {activeTab === 'PROFILE' && (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-5 space-y-4">
             <PatientIdCard
               patientCode={patientProfile?.patientCode || 'MED-PAT-10001'}
               fullName={patientFullName}
@@ -1372,6 +1372,22 @@ export default function PatientDashboard() {
               status={patientProfile?.status || 'ACTIVE'}
               consentCount={grantedAccessCount}
             />
+
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] overflow-hidden shadow-sm">
+              <img
+                src="/patient-room.jpeg"
+                alt="MediCare Hospital inpatient care room"
+                className="w-full h-44 object-cover"
+              />
+              <div className="p-4">
+                <p className="text-xs font-semibold text-[#0F2342]">
+                  Inpatient &amp; Recovery Suite
+                </p>
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Your Health Pass stays linked across outpatient visits and hospital admissions.
+                </p>
+              </div>
+            </div>
           </div>
 
           <form
@@ -1419,13 +1435,14 @@ export default function PatientDashboard() {
 
             <div>
               <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                Allergies
+                Known Allergies
               </label>
               <input
                 type="text"
                 value={allergies}
                 onChange={(e) => setAllergies(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                placeholder="e.g., Penicillin, Pollen"
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
               />
             </div>
 
@@ -1437,7 +1454,8 @@ export default function PatientDashboard() {
                 type="text"
                 value={chronicConditions}
                 onChange={(e) => setChronicConditions(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                placeholder="e.g., None, Hypertension"
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
               />
             </div>
 
@@ -1449,14 +1467,15 @@ export default function PatientDashboard() {
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                placeholder="City, State"
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white transition cursor-pointer disabled:opacity-50"
             >
               {submitting ? 'Saving...' : 'Save Health Profile'}
             </button>

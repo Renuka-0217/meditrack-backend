@@ -174,9 +174,11 @@ export default function Home() {
       <header className="sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-sm border-b border-[#E5E7EB]">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-8 h-8 rounded-[8px] bg-[#B91C3C] text-white text-xs font-semibold flex items-center justify-center">
-              MT
-            </div>
+            <img
+              src="/medicare-logo.jpeg"
+              alt="MediCare Hospital"
+              className="w-9 h-9 rounded-[8px] object-contain border border-[#E5E7EB] bg-white p-0.5"
+            />
             <div>
               <span className="font-semibold tracking-tight text-[#0F2342] text-base block leading-none">
                 MediTrack
@@ -276,55 +278,24 @@ export default function Home() {
               >
                 Try Free Health Tools
               </a>
-              <a
+                 <a
                 href="#specialists"
-                className="px-5 py-3 rounded-[8px] text-sm font-medium text-[#475569] hover:text-[#0F2342] transition-colors"
-              >
+                className="px-5 py-3 rounded-[8px] text-sm font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#0F2342]/25 hover:bg-[#EEF2F6] hover:border-[#0F2342]/50 transition-colors"
+                 >
                 Browse Doctors
               </a>
+
             </div>
           </div>
 
           <div className="lg:col-span-6 reveal-2 space-y-4">
-            <svg
-              aria-hidden="true"
-              className="w-full h-auto max-h-40"
-              viewBox="0 0 520 130"
-              fill="none"
-            >
-              <rect
-                x="1"
-                y="1"
-                width="518"
-                height="128"
-                rx="12"
-                fill="#FFFFFF"
-                stroke="#E5E7EB"
+            <div className="rounded-[12px] overflow-hidden border border-[#E5E7EB] bg-[#FFFFFF] shadow-sm">
+              <img
+                src="/hospital-exterior.jpeg"
+                alt="MediCare Hospital campus exterior"
+                className="w-full h-48 sm:h-56 object-cover"
               />
-              <path
-                d="M78 65 C 165 20, 205 110, 260 65 C 315 20, 355 110, 442 65"
-                stroke="#B91C3C"
-                strokeWidth="2"
-                className="svg-pathway"
-              />
-              <circle cx="78" cy="65" r="18" fill="#FBF6F0" stroke="#0F2342" strokeWidth="2" />
-              <circle cx="78" cy="65" r="5" fill="#B91C3C" />
-              <text x="78" y="103" textAnchor="middle" fill="#0F2342" fontSize="10" fontWeight="600">
-                HEALTH PASS
-              </text>
-
-              <circle cx="260" cy="65" r="20" fill="#FBF6F0" stroke="#B91C3C" strokeWidth="2" />
-              <circle cx="260" cy="65" r="6" fill="#0F2342" />
-              <text x="260" y="103" textAnchor="middle" fill="#0F2342" fontSize="10" fontWeight="600">
-                YOUR APPROVAL
-              </text>
-
-              <circle cx="442" cy="65" r="18" fill="#FBF6F0" stroke="#0F2342" strokeWidth="2" />
-              <circle cx="442" cy="65" r="5" fill="#B91C3C" />
-              <text x="442" y="103" textAnchor="middle" fill="#0F2342" fontSize="10" fontWeight="600">
-                DIGITAL RX
-              </text>
-            </svg>
+            </div>
 
             <div className="float-card">
               <PatientIdCard

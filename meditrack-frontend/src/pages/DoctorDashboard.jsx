@@ -677,6 +677,25 @@ export default function DoctorDashboard() {
 
         {activeTab === 'lookup' && (
           <section className="space-y-8">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] overflow-hidden shadow-sm grid sm:grid-cols-12 items-center">
+              <img
+                src="/diagnostic-lab.jpeg"
+                alt="MediCare Hospital diagnostic laboratory"
+                className="sm:col-span-4 w-full h-36 sm:h-full object-cover"
+              />
+              <div className="sm:col-span-8 p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
+                  Clinical Diagnostics &amp; Chart Access
+                </p>
+                <h3 className="text-base font-semibold text-[#0F2342] mt-0.5">
+                  Patient Record Lookup
+                </h3>
+                <p className="text-xs text-[#64748B] mt-1">
+                  Enter a Health ID to check patient consent, review past diagnostics, and record prescriptions.
+                </p>
+              </div>
+            </div>
+
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4">
               <form
                 onSubmit={(e) => {

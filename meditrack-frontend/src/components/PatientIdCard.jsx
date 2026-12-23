@@ -10,8 +10,12 @@ export default function PatientIdCard({
     <div className="relative rounded-[14px] bg-[#FFFFFF] border border-[#E5E7EB] shadow-sm overflow-hidden font-sans">
       <div className="bg-[#0F2342] px-5 py-3.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-[8px] bg-[#B91C3C] text-white text-xs font-semibold flex items-center justify-center shrink-0">
-            MT
+          <div className="w-9 h-9 rounded-[8px] bg-white border border-white/25 p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+            <img
+              src="/medicare-logo.jpeg"
+              alt="MediTrack logo"
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <p className="text-[13px] font-semibold tracking-tight text-white leading-none">
