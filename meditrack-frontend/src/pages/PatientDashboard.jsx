@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import api from '../api/axios';
 import Layout from '../components/Layout';
 import PatientIdCard from '../components/PatientIdCard';
@@ -134,6 +134,13 @@ export default function PatientDashboard() {
   const [accessRequests, setAccessRequests] = useState([]);
   const [patientProfile, setPatientProfile] = useState(null);
 
+  const bookSectionRef = useRef(null);
+  const appointmentsSectionRef = useRef(null);
+  const recordsSectionRef = useRef(null);
+  const timelineSectionRef = useRef(null);
+  const consentSectionRef = useRef(null);
+  const profileSectionRef = useRef(null);
+
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [specialtyFilter, setSpecialtyFilter] = useState('ALL');
   const [doctorSearch, setDoctorSearch] = useState('');
@@ -191,11 +198,34 @@ export default function PatientDashboard() {
     '05:30 PM',
   ];
 
-  useEffect(() => {
-    fetchDoctors();
-    fetchAppointments();
-    fetchDashboardData();
+  const scrollToSection = useCallback((tabId) => {
+    const refMap = {
+      BOOK: bookSectionRef,
+      APPOINTMENTS: appointmentsSectionRef,
+      RECORDS: recordsSectionRef,
+      TIMELINE: timelineSectionRef,
+      CONSENT: consentSectionRef,
+      PROFILE: profileSectionRef,
+    };
+    const targetRef = refMap[tabId];
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        targetRef?.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      });
+    });
   }, []);
+
+  const selectTabAndScroll = useCallback(
+    (tabId) => {
+      setActiveTab(tabId);
+      setError('');
+      scrollToSection(tabId);
+    },
+    [scrollToSection]
+  );
 
   const fetchDoctors = async () => {
     try {
@@ -215,7 +245,7 @@ export default function PatientDashboard() {
     }
   };
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     const fallbackCode = patientProfile?.patientCode || 'MED-PAT-10001';
     const hydrateLocal = (code) => {
       try {
@@ -252,8 +282,9 @@ export default function PatientDashboard() {
           setGender(p.gender);
           localStorage.setItem('gender', p.gender);
         }
-        if (p.dateOfBirth || p.dob) {
-          const resolvedDob = p.dateOfBirth || p.dob;
+        const resolvedDob =
+          res.data?.dateOfBirth || p.dateOfBirth || p.dob || p.user?.dateOfBirth || '';
+        if (resolvedDob) {
           setDateOfBirth(resolvedDob);
           localStorage.setItem('dateOfBirth', resolvedDob);
         }
@@ -279,7 +310,31 @@ export default function PatientDashboard() {
     } catch {
       hydrateLocal(fallbackCode);
     }
-  };
+  }, [patientProfile?.patientCode]);
+
+  useEffect(() => {
+    fetchDoctors();
+    fetchAppointments();
+    fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    const onProfileUpdated = (event) => {
+      const detail = event?.detail || {};
+      if (detail.dateOfBirth) {
+        setDateOfBirth(detail.dateOfBirth);
+      }
+      if (detail.gender) {
+        setGender(detail.gender);
+      }
+      if (detail.avatarUrl) {
+        setPatientAvatarUrl(detail.avatarUrl);
+      }
+      fetchDashboardData();
+    };
+    window.addEventListener('meditrack:profile-updated', onProfileUpdated);
+    return () => window.removeEventListener('meditrack:profile-updated', onProfileUpdated);
+  }, [fetchDashboardData]);
 
   const handlePatientPhotoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -329,7 +384,7 @@ export default function PatientDashboard() {
       setReason('');
       setSelectedDoctor(null);
       await fetchAppointments();
-      setActiveTab('APPOINTMENTS');
+      selectTabAndScroll('APPOINTMENTS');
     } catch (err) {
       const errData = err.response?.data;
       setError(
@@ -408,6 +463,43 @@ export default function PatientDashboard() {
     }
   };
 
+  const getStatusBadge = (status = 'PENDING') => {
+    const normalized = status.toUpperCase();
+    if (normalized === 'APPROVED' || normalized === 'CONFIRMED' || normalized === 'GRANTED') {
+      return 'bg-[#FDECE8] text-[#B91C3C] border-[#B91C3C]/30';
+    }
+    if (normalized === 'COMPLETED') {
+      return 'bg-[#EEF2F6] text-[#0F2342] border-[#CBD5E1]';
+    }
+    if (normalized === 'CANCELLED' || normalized === 'REJECTED') {
+      return 'bg-rose-50 text-rose-800 border-rose-200';
+    }
+    if (normalized === 'EMERGENCY') {
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+    }
+    return 'bg-amber-50 text-amber-800 border-amber-200';
+  };
+
+  const pendingAccessCount = accessRequests.filter((r) => r.status === 'PENDING').length;
+  const grantedAccessCount = accessRequests.filter((r) => r.status === 'GRANTED').length;
+
+  const patientFullName =
+    patientProfile?.user?.fullName ||
+    patientProfile?.fullName ||
+    localStorage.getItem('fullName') ||
+    'MediTrack Patient';
+
+  const patientEmail =
+    patientProfile?.user?.email ||
+    localStorage.getItem('email') ||
+    'patient@meditrack.org';
+
+  const patientAgeLabel = formatAgeLabel(
+    dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
+  );
+
+  const patientCurrentAvatar = getAvatarByGender(gender, patientAvatarUrl, false);
+
   const handleDownloadPdf = async (ids, keyLabel = 'ALL', subsetRecords = null) => {
     setError('');
     setPdfBusyId(keyLabel);
@@ -450,43 +542,6 @@ export default function PatientDashboard() {
       setPdfBusyId(null);
     }
   };
-
-  const getStatusBadge = (status = 'PENDING') => {
-    const normalized = status.toUpperCase();
-    if (normalized === 'APPROVED' || normalized === 'CONFIRMED' || normalized === 'GRANTED') {
-      return 'bg-[#FDECE8] text-[#B91C3C] border-[#B91C3C]/30';
-    }
-    if (normalized === 'COMPLETED') {
-      return 'bg-[#EEF2F6] text-[#0F2342] border-[#CBD5E1]';
-    }
-    if (normalized === 'CANCELLED' || normalized === 'REJECTED') {
-      return 'bg-rose-50 text-rose-800 border-rose-200';
-    }
-    if (normalized === 'EMERGENCY') {
-      return 'bg-amber-50 text-amber-800 border-amber-200';
-    }
-    return 'bg-amber-50 text-amber-800 border-amber-200';
-  };
-
-  const pendingAccessCount = accessRequests.filter((r) => r.status === 'PENDING').length;
-  const grantedAccessCount = accessRequests.filter((r) => r.status === 'GRANTED').length;
-
-  const patientFullName =
-    patientProfile?.user?.fullName ||
-    patientProfile?.fullName ||
-    localStorage.getItem('fullName') ||
-    'MediTrack Patient';
-
-  const patientEmail =
-    patientProfile?.user?.email ||
-    localStorage.getItem('email') ||
-    'patient@meditrack.org';
-
-  const patientAgeLabel = formatAgeLabel(
-    dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
-  );
-
-  const patientCurrentAvatar = getAvatarByGender(gender, patientAvatarUrl, false);
 
   const specialties = [
     'ALL',
@@ -673,10 +728,7 @@ export default function PatientDashboard() {
       }
       navItems={sidebarNavItems}
       activeTab={activeTab}
-      onSelectTab={(tabId) => {
-        setActiveTab(tabId);
-        setError('');
-      }}
+      onSelectTab={selectTabAndScroll}
     >
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
         <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
@@ -864,14 +916,14 @@ export default function PatientDashboard() {
             <div className="grid grid-cols-2 gap-2 mt-3.5">
               <button
                 type="button"
-                onClick={() => setActiveTab('RECORDS')}
+                onClick={() => selectTabAndScroll('RECORDS')}
                 className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
               >
                 View All Records ({records.length})
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('TIMELINE')}
+                onClick={() => selectTabAndScroll('TIMELINE')}
                 className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
               >
                 Health Timeline
@@ -945,10 +997,8 @@ export default function PatientDashboard() {
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => {
-              setActiveTab(tab.id);
-              setError('');
-            }}
+            type="button"
+            onClick={() => selectTabAndScroll(tab.id)}
             className={`px-4 py-2 rounded-[8px] text-xs font-medium transition cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-[#B91C3C] text-white'
@@ -964,6 +1014,7 @@ export default function PatientDashboard() {
         <div className="mb-6 p-4 rounded-[10px] bg-[#EEF2F6] border border-[#CBD5E1] text-[#0F2342] text-sm flex items-center justify-between">
           <span>{message}</span>
           <button
+            type="button"
             onClick={() => setMessage('')}
             className="text-xs font-semibold underline ml-4 cursor-pointer"
           >
@@ -979,7 +1030,7 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'BOOK' && (
-        <div className="grid lg:grid-cols-12 gap-8 items-start">
+        <div ref={bookSectionRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-[#0F2342]">
@@ -1012,6 +1063,7 @@ export default function PatientDashboard() {
                   {specialties.map((spec) => (
                     <button
                       key={spec}
+                      type="button"
                       onClick={() => setSpecialtyFilter(spec)}
                       className={`px-3 py-1 rounded-[8px] text-xs font-medium border transition cursor-pointer ${
                         specialtyFilter === spec
@@ -1082,6 +1134,7 @@ export default function PatientDashboard() {
                           ● {doc.availableDays || 'Available for OPD'}
                         </span>
                         <button
+                          type="button"
                           onClick={() => setSelectedDoctor(doc)}
                           className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
                             isSelected
@@ -1212,13 +1265,17 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'APPOINTMENTS' && (
-        <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden">
+        <div
+          ref={appointmentsSectionRef}
+          className="scroll-mt-24 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden"
+        >
           <div className="px-6 py-4 border-b border-[#E5E7EB] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <h2 className="text-sm font-semibold text-[#0F2342]">
                 Consultation Schedule &amp; History ({filteredAppointments.length})
               </h2>
               <button
+                type="button"
                 onClick={fetchAppointments}
                 className="text-xs font-semibold text-[#B91C3C] hover:underline cursor-pointer"
               >
@@ -1327,6 +1384,7 @@ export default function PatientDashboard() {
                       <td className="py-3.5 px-6 text-right">
                         {(apt.status || 'PENDING').toUpperCase() === 'PENDING' && (
                           <button
+                            type="button"
                             onClick={() => handleCancelAppointment(apt.id)}
                             className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
                           >
@@ -1344,14 +1402,14 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'RECORDS' && (
-        <div className="space-y-4">
+        <div ref={recordsSectionRef} className="scroll-mt-24 space-y-4">
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-6 py-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#0F2342]">
                 Clinical Visit Notes &amp; Prescriptions ({filteredRecords.length})
               </h2>
               <p className="text-xs text-[#64748B]">
-                Filter records by date or export a PDF copy.
+                Filter records by date or download a prescription PDF copy.
               </p>
             </div>
 
@@ -1400,9 +1458,14 @@ export default function PatientDashboard() {
                     filteredRecords
                   )
                 }
-                className="px-4 py-2 rounded-[8px] text-xs font-semibold bg-[#0F2342] hover:bg-[#0A182E] text-white disabled:opacity-40 cursor-pointer"
+                title={
+                  filteredRecords.length === 0
+                    ? 'No clinical records available yet'
+                    : 'Download prescription & visit PDF'
+                }
+                className="px-4 py-2 rounded-[8px] text-xs font-semibold bg-[#B91C3C] hover:bg-[#991B36] text-white disabled:opacity-45 cursor-pointer"
               >
-                {pdfBusyId === 'RECORDS_ALL' ? 'Exporting...' : 'Download All PDF'}
+                {pdfBusyId === 'RECORDS_ALL' ? 'Exporting...' : 'Download PDF'}
               </button>
             </div>
           </div>
@@ -1466,7 +1529,7 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'TIMELINE' && (
-        <div className="space-y-4">
+        <div ref={timelineSectionRef} className="scroll-mt-24 space-y-4">
           {sortedTimelineRecords.length === 0 ? (
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
               Your timeline will populate as soon as a doctor logs your first visit note.
@@ -1503,7 +1566,7 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'CONSENT' && (
-        <div className="space-y-4">
+        <div ref={consentSectionRef} className="scroll-mt-24 space-y-4">
           {accessRequests.length === 0 ? (
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
               No doctor access requests yet. Your health records remain private by default.
@@ -1554,7 +1617,7 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'PROFILE' && (
-        <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <div ref={profileSectionRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5 space-y-4">
             <PatientIdCard
               patientCode={patientProfile?.patientCode || 'MED-PAT-10001'}
