@@ -1,11 +1,15 @@
 package com.meditrack.dto;
 
+import java.time.LocalDate;
+
 public class DoctorRegisterRequest {
 
     private String fullName;
     private String email;
     private String password;
     private String phone;
+    private String gender;
+    private LocalDate dateOfBirth;
     private String licenseNumber;
     private String specialization;
     private int experienceYears;
@@ -47,6 +51,22 @@ public class DoctorRegisterRequest {
 
     public void setPhone(String phone) {
         this.phone = phone;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
+    public void setGender(String gender) {
+        this.gender = gender;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public void setDateOfBirth(LocalDate dateOfBirth) {
+        this.dateOfBirth = dateOfBirth;
     }
 
     public String getLicenseNumber() {

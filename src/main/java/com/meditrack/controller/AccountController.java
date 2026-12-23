@@ -11,6 +11,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 @RestController
@@ -38,14 +39,38 @@ public class AccountController {
         return userRepository.findByEmail(authentication.getName()).orElse(null);
     }
 
+    private String asTrimmedString(Object value) {
+        if (value == null) return null;
+        String s = String.valueOf(value).trim();
+        return s.isEmpty() ? "" : s;
+    }
+
     @PutMapping("/profile")
     public ResponseEntity<?> updateProfile(
             Authentication authentication,
-            @RequestBody Map<String, String> body
+            @RequestBody Map<String, Object> body
     ) {
         User user = currentUser(authentication);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Unauthorized"));
+        }
+
+        String genderVal = asTrimmedString(body.get("gender"));
+        if (genderVal != null && !genderVal.isBlank()) {
+            user.setGender(genderVal);
+        }
+
+        String dobVal = asTrimmedString(body.get("dateOfBirth"));
+        if (dobVal == null || dobVal.isBlank()) {
+            dobVal = asTrimmedString(body.get("dob"));
+        }
+        if (dobVal != null && !dobVal.isBlank()) {
+            try {
+                user.setDateOfBirth(LocalDate.parse(dobVal.substring(0, 10)));
+            } catch (Exception ignored) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "Invalid dateOfBirth format. Use YYYY-MM-DD."));
+            }
         }
 
         if (user.getRole() == Role.DOCTOR) {
@@ -53,36 +78,41 @@ public class AccountController {
             Doctor doctor = doctorRepository.findByUser(user).orElse(null);
             if (doctor != null) {
                 String nextAddress = body.get("clinicAddress") != null
-                        ? body.get("clinicAddress")
-                        : body.get("hospitalAddress");
+                        ? asTrimmedString(body.get("clinicAddress"))
+                        : asTrimmedString(body.get("hospitalAddress"));
                 if (nextAddress != null) {
-                    doctor.setClinicAddress(nextAddress.trim());
+                    doctor.setClinicAddress(nextAddress);
                 }
-                if (body.get("hospitalName") != null && !body.get("hospitalName").isBlank()) {
-                    doctor.setHospitalName(body.get("hospitalName").trim());
+                String hospitalName = asTrimmedString(body.get("hospitalName"));
+                if (hospitalName != null && !hospitalName.isBlank()) {
+                    doctor.setHospitalName(hospitalName);
                 }
-                if (body.get("specialization") != null && !body.get("specialization").isBlank()) {
-                    doctor.setSpecialization(body.get("specialization").trim());
+                String specialization = asTrimmedString(body.get("specialization"));
+                if (specialization != null && !specialization.isBlank()) {
+                    doctor.setSpecialization(specialization);
                 }
                 doctorRepository.save(doctor);
             }
         } else {
-            if (body.get("fullName") != null && !body.get("fullName").isBlank()) {
-                user.setFullName(body.get("fullName").trim());
+            String fullName = asTrimmedString(body.get("fullName"));
+            if (fullName != null && !fullName.isBlank()) {
+                user.setFullName(fullName);
             }
-            if (body.get("phone") != null) {
-                user.setPhone(body.get("phone").trim());
+            String phone = asTrimmedString(body.get("phone"));
+            if (phone != null) {
+                user.setPhone(phone);
             }
-            if (body.get("email") != null && !body.get("email").isBlank()) {
-                String nextEmail = body.get("email").trim();
+            String nextEmail = asTrimmedString(body.get("email"));
+            if (nextEmail != null && !nextEmail.isBlank()) {
                 if (!nextEmail.equalsIgnoreCase(user.getEmail()) && userRepository.findByEmail(nextEmail).isPresent()) {
                     return ResponseEntity.status(HttpStatus.CONFLICT)
                             .body(Map.of("error", "Email is already in use by another account."));
                 }
                 user.setEmail(nextEmail);
             }
-            userRepository.save(user);
         }
+
+        userRepository.save(user);
 
         return ResponseEntity.ok(Map.of(
                 "message", "Profile updated successfully.",
@@ -90,6 +120,8 @@ public class AccountController {
                 "fullName", user.getFullName(),
                 "email", user.getEmail(),
                 "phone", user.getPhone() != null ? user.getPhone() : "",
+                "gender", user.getGender() != null ? user.getGender() : "",
+                "dateOfBirth", user.getDateOfBirth() != null ? user.getDateOfBirth().toString() : "",
                 "role", user.getRole().name()
         ));
     }

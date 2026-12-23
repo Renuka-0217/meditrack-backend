@@ -51,6 +51,8 @@ public class AuthService {
         user.setEmail(req.getEmail());
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setPhone(req.getPhone());
+        user.setGender(req.getGender());
+        user.setDateOfBirth(req.getDateOfBirth());
         user.setRole(Role.PATIENT);
         user.setStatus(AccountStatus.PENDING);
         User savedUser = userRepository.save(user);
@@ -97,6 +99,8 @@ public class AuthService {
         user.setEmail(req.getEmail());
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setPhone(req.getPhone());
+        user.setGender(req.getGender());
+        user.setDateOfBirth(req.getDateOfBirth());
         user.setRole(Role.DOCTOR);
         user.setStatus(AccountStatus.PENDING);
         User savedUser = userRepository.save(user);
@@ -152,11 +156,23 @@ public class AuthService {
         res.put("fullName", user.getFullName());
         res.put("email", user.getEmail());
         res.put("role", user.getRole());
+        if (user.getGender() != null) {
+            res.put("gender", user.getGender());
+        }
+        if (user.getDateOfBirth() != null) {
+            res.put("dateOfBirth", user.getDateOfBirth().toString());
+        }
 
         if (user.getRole() == Role.PATIENT) {
             patientRepository.findByUser(user).ifPresent(p -> {
                 res.put("patientId", p.getId());
                 res.put("patientCode", p.getPatientCode());
+                if (!res.containsKey("gender") && p.getGender() != null) {
+                    res.put("gender", p.getGender());
+                }
+                if (!res.containsKey("dateOfBirth") && p.getDateOfBirth() != null) {
+                    res.put("dateOfBirth", p.getDateOfBirth().toString());
+                }
             });
         } else if (user.getRole() == Role.DOCTOR) {
             doctorRepository.findByUser(user).ifPresent(d -> {

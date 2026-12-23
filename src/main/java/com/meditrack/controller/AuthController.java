@@ -34,6 +34,15 @@ public class AuthController {
                 docReq.setEmail(getString(payload, "email"));
                 docReq.setPassword(getString(payload, "password"));
                 docReq.setPhone(getString(payload, "phone", "phoneNumber"));
+                docReq.setGender(getString(payload, "gender"));
+                String dobStr = getString(payload, "dateOfBirth", "dob");
+                if (!dobStr.isEmpty()) {
+                    try {
+                        docReq.setDateOfBirth(LocalDate.parse(dobStr.substring(0, 10)));
+                    } catch (Exception ignored) {
+                        // Leave null if date format is invalid
+                    }
+                }
                 docReq.setSpecialization(getString(payload, "specialization"));
                 docReq.setLicenseNumber(getString(payload, "licenseNumber", "medicalLicenseNumber"));
                 docReq.setHospitalName(getString(payload, "hospitalName"));

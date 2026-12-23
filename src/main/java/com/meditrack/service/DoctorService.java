@@ -50,8 +50,13 @@ public class DoctorService {
                 doctor, List.of(AccessStatus.PENDING, AccessStatus.GRANTED, AccessStatus.EMERGENCY)
         );
 
+        User docUser = doctor.getUser();
         Map<String, Object> res = new HashMap<>();
         res.put("doctor", doctor);
+        res.put("gender", docUser != null ? docUser.getGender() : null);
+        res.put("dateOfBirth", (docUser != null && docUser.getDateOfBirth() != null)
+                ? docUser.getDateOfBirth().toString()
+                : null);
         res.put("authorizedPatientsCount", activeAccess.size());
         res.put("authorizedPatients", activeAccess);
         res.put("patientRequests", allAccess);
@@ -92,7 +97,9 @@ public class DoctorService {
         summary.put("patientCode", patient.getPatientCode());
         summary.put("fullName", patient.getUser().getFullName());
         summary.put("gender", patient.getGender());
+        summary.put("dateOfBirth", patient.getDateOfBirth() != null ? patient.getDateOfBirth().toString() : null);
         summary.put("bloodGroup", patient.getBloodGroup());
+        summary.put("address", patient.getAddress());
         return summary;
     }
 
