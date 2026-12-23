@@ -87,6 +87,15 @@ export default function Layout({
   const [specialtyInput, setSpecialtyInput] = useState(
     localStorage.getItem('specialization') || ''
   );
+  const [genderInput, setGenderInput] = useState(localStorage.getItem('gender') || '');
+  const [dobInput, setDobInput] = useState(() => {
+    const emailKey = (localStorage.getItem('email') || '').trim().toLowerCase();
+    return (
+      localStorage.getItem('dateOfBirth') ||
+      (emailKey ? localStorage.getItem(`meditrack_dob_${emailKey}`) : '') ||
+      ''
+    );
+  });
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -113,6 +122,16 @@ export default function Layout({
             if (p.address) {
               setAddressInput(p.address);
               localStorage.setItem('address', p.address);
+            }
+            const g = p.gender || p.user?.gender || res.data?.gender || '';
+            if (g) {
+              setGenderInput(g);
+              localStorage.setItem('gender', g);
+            }
+            const dob = p.dateOfBirth || p.user?.dateOfBirth || res.data?.dateOfBirth || '';
+            if (dob) {
+              setDobInput(String(dob).slice(0, 10));
+              localStorage.setItem('dateOfBirth', String(dob).slice(0, 10));
             }
           }
         } else if (role === 'DOCTOR') {
@@ -142,6 +161,23 @@ export default function Layout({
               setCityInput(d.city);
               localStorage.setItem('city', d.city);
             }
+            const g = res.data?.gender || d.gender || d.user?.gender || '';
+            if (g) {
+              setGenderInput(g);
+              localStorage.setItem('gender', g);
+            }
+            const dob = res.data?.dateOfBirth || d.dateOfBirth || d.user?.dateOfBirth || '';
+            if (dob) {
+              const cleanDob = String(dob).slice(0, 10);
+              setDobInput(cleanDob);
+              localStorage.setItem('dateOfBirth', cleanDob);
+              const emailKey = (d.user?.email || localStorage.getItem('email') || '')
+                .trim()
+                .toLowerCase();
+              if (emailKey) {
+                localStorage.setItem(`meditrack_dob_${emailKey}`, cleanDob);
+              }
+            }
           }
         }
       } catch {
@@ -160,6 +196,13 @@ export default function Layout({
     setAddressInput(localStorage.getItem('address') || addressInput);
     setCityInput(localStorage.getItem('city') || cityInput);
     setSpecialtyInput(localStorage.getItem('specialization') || specialtyInput);
+    setGenderInput(localStorage.getItem('gender') || genderInput);
+    const emailKey = (localStorage.getItem('email') || '').trim().toLowerCase();
+    setDobInput(
+      localStorage.getItem('dateOfBirth') ||
+        (emailKey ? localStorage.getItem(`meditrack_dob_${emailKey}`) : '') ||
+        dobInput
+    );
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
@@ -192,10 +235,23 @@ export default function Layout({
     trimmedPhone,
     trimmedAddress,
     trimmedCity,
-    trimmedSpecialty
+    trimmedSpecialty,
+    trimmedGender,
+    trimmedDob
   ) => {
     localStorage.setItem('avatarUrl', avatarUrl);
     localStorage.setItem('address', trimmedAddress);
+
+    if (trimmedGender) {
+      localStorage.setItem('gender', trimmedGender);
+    }
+    if (trimmedDob) {
+      localStorage.setItem('dateOfBirth', trimmedDob);
+      const emailKey = (trimmedEmail || email || '').trim().toLowerCase();
+      if (emailKey) {
+        localStorage.setItem(`meditrack_dob_${emailKey}`, trimmedDob);
+      }
+    }
 
     if (!isDoctor) {
       if (trimmedName) {
@@ -210,6 +266,8 @@ export default function Layout({
     } else {
       localStorage.setItem('city', trimmedCity);
       localStorage.setItem('specialization', trimmedSpecialty);
+      localStorage.setItem('hospitalAddress', trimmedAddress);
+      localStorage.setItem('doctorAvatarUrl', avatarUrl);
     }
   };
 
@@ -224,6 +282,8 @@ export default function Layout({
     const trimmedAddress = addressInput.trim();
     const trimmedCity = cityInput.trim();
     const trimmedSpecialty = specialtyInput.trim();
+    const trimmedGender = genderInput.trim();
+    const trimmedDob = dobInput.trim();
 
     const payload = isDoctor
       ? {
@@ -231,6 +291,8 @@ export default function Layout({
           hospitalAddress: trimmedAddress,
           city: trimmedCity,
           specialization: trimmedSpecialty,
+          gender: trimmedGender || null,
+          dateOfBirth: trimmedDob || null,
         }
       : {
           fullName: trimmedName,
@@ -238,12 +300,16 @@ export default function Layout({
           phone: trimmedPhone,
           address: trimmedAddress,
           avatarUrl,
+          gender: trimmedGender || null,
+          dateOfBirth: trimmedDob || null,
         };
 
     try {
       let savedLocallyOnly = false;
+      let serverData = null;
       try {
-        await api.put('/account/profile', payload);
+        const res = await api.put('/account/profile', payload);
+        serverData = res.data || null;
       } catch (err) {
         const status = err.response?.status;
         if (!isDoctor && status === 404) {
@@ -257,13 +323,31 @@ export default function Layout({
         }
       }
 
+      const finalGender = serverData?.gender || trimmedGender;
+      const finalDob = serverData?.dateOfBirth
+        ? String(serverData.dateOfBirth).slice(0, 10)
+        : trimmedDob;
+
       persistLocalProfile(
         trimmedName,
         trimmedEmail,
         trimmedPhone,
         trimmedAddress,
         trimmedCity,
-        trimmedSpecialty
+        trimmedSpecialty,
+        finalGender,
+        finalDob
+      );
+
+      window.dispatchEvent(
+        new CustomEvent('meditrack:profile-updated', {
+          detail: {
+            gender: finalGender,
+            dateOfBirth: finalDob,
+            hospitalAddress: trimmedAddress,
+            avatarUrl,
+          },
+        })
       );
 
       setStatusMsg({
@@ -718,6 +802,35 @@ export default function Layout({
                       </div>
                     </div>
 
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                          Gender
+                        </label>
+                        <select
+                          value={genderInput}
+                          onChange={(e) => setGenderInput(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                        >
+                          <option value="">Select gender</option>
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                          Date of Birth
+                        </label>
+                        <input
+                          type="date"
+                          value={dobInput}
+                          onChange={(e) => setDobInput(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                        />
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
                         Email Address
@@ -755,6 +868,35 @@ export default function Layout({
                         disabled
                         className="w-full px-3 py-2 text-xs font-medium bg-[#F8F9FA] text-[#64748B] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
                       />
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                          Gender
+                        </label>
+                        <select
+                          value={genderInput}
+                          onChange={(e) => setGenderInput(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                        >
+                          <option value="">Select gender</option>
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                          <option value="Other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                          Date of Birth
+                        </label>
+                        <input
+                          type="date"
+                          value={dobInput}
+                          onChange={(e) => setDobInput(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                        />
+                      </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-3">

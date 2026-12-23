@@ -181,15 +181,28 @@ export default function DoctorDashboard() {
 
       const doc = data.doctor || null;
       setDoctorProfile(doc);
-      if (doc?.gender) {
-        setDoctorGender(doc.gender);
-        localStorage.setItem('gender', doc.gender);
+
+      const resolvedGender =
+        data.gender ||
+        doc?.gender ||
+        doc?.user?.gender ||
+        '';
+      if (resolvedGender) {
+        setDoctorGender(resolvedGender);
+        localStorage.setItem('gender', resolvedGender);
       }
 
-      const emailKey = (doc?.user?.email || localStorage.getItem('email') || '')
+      const emailKey = (
+        doc?.user?.email ||
+        data.email ||
+        localStorage.getItem('email') ||
+        ''
+      )
         .trim()
         .toLowerCase();
+
       const resolvedDob =
+        data.dateOfBirth ||
         doc?.dateOfBirth ||
         doc?.dob ||
         doc?.user?.dateOfBirth ||
@@ -225,6 +238,27 @@ export default function DoctorDashboard() {
 
   useEffect(() => {
     fetchDoctorDashboard();
+  }, [fetchDoctorDashboard]);
+
+  useEffect(() => {
+    const onProfileUpdated = (event) => {
+      const detail = event?.detail || {};
+      if (detail.dateOfBirth) {
+        setDoctorDob(detail.dateOfBirth);
+      }
+      if (detail.gender) {
+        setDoctorGender(detail.gender);
+      }
+      if (detail.hospitalAddress) {
+        setDoctorAddress(detail.hospitalAddress);
+      }
+      if (detail.avatarUrl) {
+        setDoctorAvatarUrl(detail.avatarUrl);
+      }
+      fetchDoctorDashboard();
+    };
+    window.addEventListener('meditrack:profile-updated', onProfileUpdated);
+    return () => window.removeEventListener('meditrack:profile-updated', onProfileUpdated);
   }, [fetchDoctorDashboard]);
 
   const openPatientChart = useCallback(
@@ -426,50 +460,6 @@ export default function DoctorDashboard() {
     fetchDoctorDashboard();
   };
 
-  const handleDownloadPatientPdf = async () => {
-    const ids = filteredPatientRecords.map((rec) => rec.id).filter(Boolean);
-    if (ids.length === 0) {
-      setMessage({ type: 'error', text: 'No patient records available to export as PDF.' });
-      return;
-    }
-
-    const patientDob = patientData?.dateOfBirth || patientData?.dob;
-    const computedPatientAge = calculateAgeFromDob(patientDob);
-
-    setPdfDownloading(true);
-    try {
-      await exportRecordsToPdf(ids, {
-        records: filteredPatientRecords,
-        patient: {
-          fullName: patientData?.fullName || patientData?.user?.fullName,
-          gender: patientData?.gender,
-          dateOfBirth: patientDob,
-          age: computedPatientAge,
-          address:
-            filteredPatientRecords[0]?.patientAddressSnapshot ||
-            patientData?.address ||
-            patientData?.city ||
-            '',
-          weightKg:
-            filteredPatientRecords[0]?.weightKg ||
-            patientData?.weightKg ||
-            patientData?.weight,
-        },
-        doctor: {
-          fullName: rawDoctorName,
-          specialization: doctorProfile?.specialization,
-          licenseNumber: doctorProfile?.licenseNumber,
-          hospitalAddress: doctorAddress || doctorProfile?.hospitalAddress,
-        },
-      });
-      setMessage({ type: 'success', text: 'Patient medical records PDF downloaded.' });
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message });
-    } finally {
-      setPdfDownloading(false);
-    }
-  };
-
   const rawDoctorName =
     doctorProfile?.user?.fullName ||
     doctorProfile?.fullName ||
@@ -517,6 +507,50 @@ export default function DoctorDashboard() {
       historyCustomDate
     )
   );
+
+  const handleDownloadPatientPdf = async () => {
+    const ids = filteredPatientRecords.map((rec) => rec.id).filter(Boolean);
+    if (ids.length === 0) {
+      setMessage({ type: 'error', text: 'No patient records available to export as PDF.' });
+      return;
+    }
+
+    const patientDob = patientData?.dateOfBirth || patientData?.dob;
+    const computedPatientAge = calculateAgeFromDob(patientDob);
+
+    setPdfDownloading(true);
+    try {
+      await exportRecordsToPdf(ids, {
+        records: filteredPatientRecords,
+        patient: {
+          fullName: patientData?.fullName || patientData?.user?.fullName,
+          gender: patientData?.gender,
+          dateOfBirth: patientDob,
+          age: computedPatientAge,
+          address:
+            filteredPatientRecords[0]?.patientAddressSnapshot ||
+            patientData?.address ||
+            patientData?.city ||
+            '',
+          weightKg:
+            filteredPatientRecords[0]?.weightKg ||
+            patientData?.weightKg ||
+            patientData?.weight,
+        },
+        doctor: {
+          fullName: rawDoctorName,
+          specialization: doctorProfile?.specialization,
+          licenseNumber: doctorProfile?.licenseNumber,
+          hospitalAddress: doctorAddress || doctorProfile?.hospitalAddress,
+        },
+      });
+      setMessage({ type: 'success', text: 'Patient medical records PDF downloaded.' });
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setPdfDownloading(false);
+    }
+  };
 
   const timelineEvents = filteredPatientRecords.map((rec) => {
     const formattedLoggedBy = formatDoctorName(rec.doctor?.user?.fullName);
