@@ -186,6 +186,33 @@ export default function Layout({
     reader.readAsDataURL(file);
   };
 
+  const persistLocalProfile = (
+    trimmedName,
+    trimmedEmail,
+    trimmedPhone,
+    trimmedAddress,
+    trimmedCity,
+    trimmedSpecialty
+  ) => {
+    localStorage.setItem('avatarUrl', avatarUrl);
+    localStorage.setItem('address', trimmedAddress);
+
+    if (!isDoctor) {
+      if (trimmedName) {
+        setDisplayName(trimmedName);
+        localStorage.setItem('fullName', trimmedName);
+      }
+      if (trimmedEmail) {
+        setEmail(trimmedEmail);
+        localStorage.setItem('email', trimmedEmail);
+      }
+      localStorage.setItem('phone', trimmedPhone);
+    } else {
+      localStorage.setItem('city', trimmedCity);
+      localStorage.setItem('specialization', trimmedSpecialty);
+    }
+  };
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -214,39 +241,36 @@ export default function Layout({
         };
 
     try {
+      let savedLocallyOnly = false;
       try {
         await api.put('/account/profile', payload);
       } catch (err) {
-        if (!isDoctor && err.response?.status === 404) {
+        const status = err.response?.status;
+        if (!isDoctor && status === 404) {
           await api.put('/patient/profile', {
             address: trimmedAddress,
           });
+        } else if (status === 404 || status === 405) {
+          savedLocallyOnly = true;
         } else {
           throw err;
         }
       }
 
-      localStorage.setItem('avatarUrl', avatarUrl);
-      localStorage.setItem('address', trimmedAddress);
-
-      if (!isDoctor) {
-        if (trimmedName) {
-          setDisplayName(trimmedName);
-          localStorage.setItem('fullName', trimmedName);
-        }
-        if (trimmedEmail) {
-          setEmail(trimmedEmail);
-          localStorage.setItem('email', trimmedEmail);
-        }
-        localStorage.setItem('phone', trimmedPhone);
-      } else {
-        localStorage.setItem('city', trimmedCity);
-        localStorage.setItem('specialization', trimmedSpecialty);
-      }
+      persistLocalProfile(
+        trimmedName,
+        trimmedEmail,
+        trimmedPhone,
+        trimmedAddress,
+        trimmedCity,
+        trimmedSpecialty
+      );
 
       setStatusMsg({
         type: 'success',
-        text: 'Profile updated successfully.',
+        text: savedLocallyOnly
+          ? 'Saved locally on this device (server profile endpoint not enabled yet).'
+          : 'Profile updated successfully.',
       });
     } catch (err) {
       setStatusMsg({
