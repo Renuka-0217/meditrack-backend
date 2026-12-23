@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import LivingTimeline from '../components/LivingTimeline';
 import { exportRecordsToPdf } from '../utils/pdfExport';
+import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 
 const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
 
@@ -31,6 +32,17 @@ const formatDoctorName = (name) => {
   if (!name || !name.trim()) return '';
   const clean = name.trim();
   return clean.toLowerCase().startsWith('dr.') ? clean : `Dr. ${clean}`;
+};
+
+const extractCity = (patient) => {
+  const raw =
+    patient?.city ||
+    patient?.address ||
+    patient?.patientAddressSnapshot ||
+    '';
+  if (!raw) return 'Not set';
+  const firstPart = String(raw).split(',')[0].trim();
+  return firstPart || 'Not set';
 };
 
 const getLocalDateKey = (dateObj) => {
@@ -103,6 +115,7 @@ export default function DoctorDashboard() {
 
   const [diagnosis, setDiagnosis] = useState('');
   const [symptoms, setSymptoms] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [prescription, setPrescription] = useState('');
 
   const [doctorGender, setDoctorGender] = useState(
@@ -111,6 +124,15 @@ export default function DoctorDashboard() {
       localStorage.getItem('pendingGender') ||
       'Female'
   );
+  const [doctorDob, setDoctorDob] = useState(() => {
+    const emailKey = (localStorage.getItem('email') || '').trim().toLowerCase();
+    return (
+      localStorage.getItem('dateOfBirth') ||
+      (emailKey ? localStorage.getItem(`meditrack_dob_${emailKey}`) : '') ||
+      localStorage.getItem('pendingDob') ||
+      ''
+    );
+  });
   const [doctorAvatarUrl, setDoctorAvatarUrl] = useState(
     () => localStorage.getItem('doctorAvatarUrl') || ''
   );
@@ -163,6 +185,11 @@ export default function DoctorDashboard() {
         setDoctorGender(doc.gender);
         localStorage.setItem('gender', doc.gender);
       }
+      if (doc?.dateOfBirth || doc?.dob) {
+        const resolvedDob = doc.dateOfBirth || doc.dob;
+        setDoctorDob(resolvedDob);
+        localStorage.setItem('dateOfBirth', resolvedDob);
+      }
       if (doc?.hospitalAddress) {
         setDoctorAddress(doc.hospitalAddress);
         localStorage.setItem('hospitalAddress', doc.hospitalAddress);
@@ -207,14 +234,39 @@ export default function DoctorDashboard() {
     setMessage({ type: 'success', text: 'Reverted to default gender avatar.' });
   };
 
-  const handleSaveDoctorProfile = (e) => {
+  const handleSaveDoctorProfile = async (e) => {
     e.preventDefault();
-    localStorage.setItem('gender', doctorGender);
-    localStorage.setItem('hospitalAddress', doctorAddress.trim());
-    setMessage({
-      type: 'success',
-      text: 'Profile preferences saved locally.',
-    });
+    const { headers } = getAuthHeaders();
+    const payload = {
+      gender: doctorGender,
+      hospitalAddress: doctorAddress.trim(),
+      avatarUrl: doctorAvatarUrl,
+    };
+
+    try {
+      const res = await fetch(`${API}/profile`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || data.message || 'Could not update profile.');
+      }
+
+      localStorage.setItem('gender', doctorGender);
+      localStorage.setItem('hospitalAddress', doctorAddress.trim());
+      setDoctorProfile((prev) => ({ ...(prev || {}), ...payload }));
+      setMessage({
+        type: 'success',
+        text: 'Profile updated successfully.',
+      });
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err.message || 'Could not update profile.',
+      });
+    }
   };
 
   const openPatientChart = useCallback(
@@ -383,6 +435,7 @@ export default function DoctorDashboard() {
           patientCode: cleanCode,
           diagnosis,
           symptoms,
+          weightKg: weightKg ? Number(weightKg) : null,
           prescription,
         }),
       });
@@ -392,6 +445,7 @@ export default function DoctorDashboard() {
 
       setDiagnosis('');
       setSymptoms('');
+      setWeightKg('');
       setPrescription('');
       setRecordSaved(true);
       setMessage({
@@ -414,12 +468,15 @@ export default function DoctorDashboard() {
     fetchDoctorDashboard();
   };
 
-    const handleDownloadPatientPdf = async () => {
+  const handleDownloadPatientPdf = async () => {
     const ids = filteredPatientRecords.map((rec) => rec.id).filter(Boolean);
     if (ids.length === 0) {
       setMessage({ type: 'error', text: 'No patient records available to export as PDF.' });
       return;
     }
+
+    const patientDob = patientData?.dateOfBirth || patientData?.dob;
+    const computedPatientAge = calculateAgeFromDob(patientDob);
 
     setPdfDownloading(true);
     try {
@@ -428,7 +485,17 @@ export default function DoctorDashboard() {
         patient: {
           fullName: patientData?.fullName || patientData?.user?.fullName,
           gender: patientData?.gender,
-          weightKg: patientData?.weightKg || patientData?.weight,
+          dateOfBirth: patientDob,
+          age: computedPatientAge,
+          address:
+            filteredPatientRecords[0]?.patientAddressSnapshot ||
+            patientData?.address ||
+            patientData?.city ||
+            '',
+          weightKg:
+            filteredPatientRecords[0]?.weightKg ||
+            patientData?.weightKg ||
+            patientData?.weight,
         },
         doctor: {
           fullName: rawDoctorName,
@@ -445,7 +512,6 @@ export default function DoctorDashboard() {
     }
   };
 
-
   const rawDoctorName =
     doctorProfile?.user?.fullName ||
     doctorProfile?.fullName ||
@@ -454,6 +520,7 @@ export default function DoctorDashboard() {
   const doctorEmail =
     doctorProfile?.user?.email || localStorage.getItem('email') || '';
   const doctorDisplayLabel = formatDoctorName(rawDoctorName) || doctorEmail;
+  const doctorAgeLabel = formatAgeLabel(doctorDob);
   const doctorCurrentAvatar = getAvatarByGender(
     doctorGender,
     doctorAvatarUrl,
@@ -475,6 +542,8 @@ export default function DoctorDashboard() {
       pat.fullName,
       pat.patientCode,
       pat.bloodGroup,
+      pat.city,
+      pat.address,
       item.status,
     ]
       .filter(Boolean)
@@ -538,7 +607,7 @@ export default function DoctorDashboard() {
       title={doctorDisplayLabel || 'Doctor Workspace'}
       subtitle={`Patient Care${
         doctorProfile?.specialization ? ` · ${doctorProfile.specialization}` : ''
-      } · Review patient requests, check charts, and log prescriptions.`}
+      } · Age: ${doctorAgeLabel} · Review patient requests, check charts, and log prescriptions.`}
       navItems={sidebarNavItems}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
@@ -728,6 +797,8 @@ export default function DoctorDashboard() {
                   const pat = item.patient || {};
                   const code = pat.patientCode || '';
                   const name = pat.user?.fullName || pat.fullName || 'Patient';
+                  const ageText = formatAgeLabel(pat.dateOfBirth || pat.dob);
+                  const cityText = extractCity(pat);
                   const isPending = item.status === 'PENDING';
                   const avatar = getAvatarByGender(pat.gender, pat.avatarUrl, false);
 
@@ -761,8 +832,7 @@ export default function DoctorDashboard() {
                           <div>
                             <h3 className="text-base font-semibold text-[#0F2342]">{name}</h3>
                             <p className="text-xs text-[#64748B]">
-                              {pat.bloodGroup ? `Blood Group: ${pat.bloodGroup} · ` : ''}
-                              {pat.gender || 'Registered Patient'}
+                              Age: {ageText} · City: {cityText} · ID: {code || 'N/A'}
                             </p>
                           </div>
                         </div>
@@ -849,8 +919,15 @@ export default function DoctorDashboard() {
                 <div className="pt-3 border-t border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-xs text-[#1E293B]">
                     Found <span className="font-semibold text-[#0F2342]">{patientData.fullName}</span> (
-                    <span className="font-semibold text-[#B91C3C]">{patientData.patientCode}</span>).
-                    Patient approval is required to view or add records.
+                    <span className="font-semibold text-[#B91C3C]">{patientData.patientCode}</span> · Age:{' '}
+                    <span className="font-semibold text-[#0F2342]">
+                      {formatAgeLabel(patientData.dateOfBirth || patientData.dob)}
+                    </span>{' '}
+                    · City:{' '}
+                    <span className="font-semibold text-[#0F2342]">
+                      {extractCity(patientData)}
+                    </span>
+                    ). Patient approval is required to view or add records.
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -915,6 +992,10 @@ export default function DoctorDashboard() {
                         <h2 className="text-lg font-semibold text-[#0F2342]">
                           {patientData.fullName || 'Patient Chart'}
                         </h2>
+                        <p className="text-xs text-[#64748B]">
+                          Age: {formatAgeLabel(patientData.dateOfBirth || patientData.dob)} · City:{' '}
+                          {extractCity(patientData)}
+                        </p>
                       </div>
                     </div>
                     <span
@@ -972,18 +1053,35 @@ export default function DoctorDashboard() {
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                          Symptoms
-                        </label>
-                        <textarea
-                          rows={2}
-                          required
-                          value={symptoms}
-                          onChange={(e) => setSymptoms(e.target.value)}
-                          placeholder="Observed vitals and symptoms..."
-                          className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
-                        />
+                      <div className="grid sm:grid-cols-2 gap-3.5">
+                        <div>
+                          <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                            Symptoms
+                          </label>
+                          <textarea
+                            rows={2}
+                            required
+                            value={symptoms}
+                            onChange={(e) => setSymptoms(e.target.value)}
+                            placeholder="Observed vitals and symptoms..."
+                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                            Patient Weight (kg)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            value={weightKg}
+                            onChange={(e) => setWeightKg(e.target.value)}
+                            placeholder="e.g., 58.5"
+                            className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
+                          />
+                        </div>
                       </div>
 
                       <div>
@@ -1077,7 +1175,7 @@ export default function DoctorDashboard() {
                   Edit Doctor Profile
                 </h2>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Upload your own photo or use the default avatar for your selected gender.
+                  Age: {doctorAgeLabel} · Upload your own photo or use the default avatar for your selected gender.
                 </p>
               </div>
 

@@ -198,24 +198,6 @@ export default function Layout({
     const trimmedCity = cityInput.trim();
     const trimmedSpecialty = specialtyInput.trim();
 
-    localStorage.setItem('avatarUrl', avatarUrl);
-    localStorage.setItem('address', trimmedAddress);
-
-    if (!isDoctor) {
-      if (trimmedName) {
-        setDisplayName(trimmedName);
-        localStorage.setItem('fullName', trimmedName);
-      }
-      if (trimmedEmail) {
-        setEmail(trimmedEmail);
-        localStorage.setItem('email', trimmedEmail);
-      }
-      localStorage.setItem('phone', trimmedPhone);
-    } else {
-      localStorage.setItem('city', trimmedCity);
-      localStorage.setItem('specialization', trimmedSpecialty);
-    }
-
     const payload = isDoctor
       ? {
           avatarUrl,
@@ -239,23 +221,40 @@ export default function Layout({
           await api.put('/patient/profile', {
             address: trimmedAddress,
           });
-        } else if (err.response?.status && err.response.status !== 404) {
+        } else {
           throw err;
         }
       }
 
+      localStorage.setItem('avatarUrl', avatarUrl);
+      localStorage.setItem('address', trimmedAddress);
+
+      if (!isDoctor) {
+        if (trimmedName) {
+          setDisplayName(trimmedName);
+          localStorage.setItem('fullName', trimmedName);
+        }
+        if (trimmedEmail) {
+          setEmail(trimmedEmail);
+          localStorage.setItem('email', trimmedEmail);
+        }
+        localStorage.setItem('phone', trimmedPhone);
+      } else {
+        localStorage.setItem('city', trimmedCity);
+        localStorage.setItem('specialization', trimmedSpecialty);
+      }
+
       setStatusMsg({
         type: 'success',
-        text: isDoctor
-          ? 'Doctor profile & photo updated and synced (ID and email remain locked).'
-          : 'Profile details & photo updated and synced (your MediTrack ID remains fixed).',
+        text: 'Profile updated successfully.',
       });
-    } catch {
+    } catch (err) {
       setStatusMsg({
-        type: 'success',
-        text: isDoctor
-          ? 'Doctor profile & photo saved locally on this device.'
-          : 'Profile details & photo saved locally on this device (your MediTrack ID remains fixed).',
+        type: 'error',
+        text:
+          err.response?.data?.error ||
+          err.response?.data?.message ||
+          'Could not update profile on server.',
       });
     } finally {
       setSaving(false);

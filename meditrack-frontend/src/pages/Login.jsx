@@ -8,12 +8,14 @@ export default function Login() {
   const navigate = useNavigate();
 
   const [isRegister, setIsRegister] = useState(searchParams.get('mode') === 'register');
+  const [loginRole, setLoginRole] = useState('PATIENT');
   const [role, setRole] = useState('PATIENT');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [gender, setGender] = useState('Female');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [specialization, setSpecialization] = useState('General Medicine');
   const [licenseNumber, setLicenseNumber] = useState('');
   const [hospitalAddress, setHospitalAddress] = useState('');
@@ -44,6 +46,7 @@ export default function Login() {
           password,
           role,
           gender,
+          dateOfBirth,
           phone,
           ...(role === 'DOCTOR'
             ? { specialization, licenseNumber, hospitalAddress }
@@ -63,6 +66,10 @@ export default function Login() {
         }
 
         localStorage.setItem('pendingGender', gender);
+        if (dateOfBirth) {
+          localStorage.setItem('pendingDob', dateOfBirth);
+          localStorage.setItem(`meditrack_dob_${email.trim().toLowerCase()}`, dateOfBirth);
+        }
         if (role === 'DOCTOR' && hospitalAddress.trim()) {
           localStorage.setItem('pendingHospitalAddress', hospitalAddress.trim());
         }
@@ -75,7 +82,7 @@ export default function Login() {
         const res = await fetch(`${API_BASE}/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, role: loginRole }),
         });
 
         const data = await res.json().catch(() => ({}));
@@ -85,8 +92,15 @@ export default function Login() {
           );
         }
 
+        const verifiedRole = String(data.role || '').toUpperCase();
+        if (loginRole && verifiedRole && verifiedRole !== loginRole) {
+          throw new Error(
+            `This account is registered as ${verifiedRole}, not ${loginRole}. Please select ${verifiedRole} and try again.`
+          );
+        }
+
         localStorage.setItem('token', data.token);
-        localStorage.setItem('role', data.role);
+        localStorage.setItem('role', verifiedRole || data.role);
         localStorage.setItem('email', data.email || email);
         if (data.fullName) {
           localStorage.setItem('fullName', data.fullName);
@@ -94,12 +108,19 @@ export default function Login() {
         if (data.gender) {
           localStorage.setItem('gender', data.gender);
         }
+        const resolvedDob =
+          data.dateOfBirth ||
+          localStorage.getItem(`meditrack_dob_${(data.email || email).trim().toLowerCase()}`) ||
+          localStorage.getItem('pendingDob');
+        if (resolvedDob) {
+          localStorage.setItem('dateOfBirth', resolvedDob);
+        }
         if (data.hospitalAddress) {
           localStorage.setItem('hospitalAddress', data.hospitalAddress);
         }
 
-        if (data.role === 'ADMIN') navigate('/admin');
-        else if (data.role === 'DOCTOR') navigate('/doctor');
+        if (verifiedRole === 'ADMIN') navigate('/admin');
+        else if (verifiedRole === 'DOCTOR') navigate('/doctor');
         else navigate('/patient');
       }
     } catch (err) {
@@ -225,7 +246,7 @@ export default function Login() {
                     : 'text-[#0F2342] hover:bg-[#EEF2F6]'
                 }`}
               >
-                Sign In
+                Login
               </button>
               <button
                 type="button"
@@ -239,7 +260,7 @@ export default function Login() {
                     : 'text-[#0F2342] hover:bg-[#EEF2F6]'
                 }`}
               >
-                Create Account
+                Sign Up
               </button>
             </div>
 
@@ -256,6 +277,37 @@ export default function Login() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              {!isRegister && (
+                <div>
+                  <label className="block text-[13px] font-medium text-[#0F2342] mb-1.5">
+                    Login as
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: 'DOCTOR', label: 'Doctor' },
+                      { id: 'PATIENT', label: 'Patient' },
+                      { id: 'ADMIN', label: 'Admin' },
+                    ].map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setLoginRole(r.id);
+                          setError('');
+                        }}
+                        className={`py-2 rounded-[8px] text-[13px] font-medium border transition-colors cursor-pointer ${
+                          loginRole === r.id
+                            ? 'bg-[#FDECE8] border-[#B91C3C] text-[#0F2342]'
+                            : 'bg-[#FFFFFF] border-[#E5E7EB] text-[#1E293B] hover:bg-[#FBF6F0]'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {isRegister && (
                 <>
                   <div>
@@ -315,20 +367,34 @@ export default function Login() {
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
-                      Gender
-                    </label>
-                    <select
-                      required
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                        Gender
+                      </label>
+                      <select
+                        required
+                        value={gender}
+                        onChange={(e) => setGender(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
+                      >
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[13px] font-medium text-[#0F2342] mb-1">
+                        Date of Birth
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={dateOfBirth}
+                        onChange={(e) => setDateOfBirth(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
+                      />
+                    </div>
                   </div>
 
                   {role === 'DOCTOR' ? (
@@ -474,7 +540,13 @@ export default function Login() {
                   ? 'Signing you in...'
                   : isRegister
                   ? 'Create My Health Account →'
-                  : 'Continue to My Portal →'}
+                  : `Continue to ${
+                      loginRole === 'ADMIN'
+                        ? 'Admin'
+                        : loginRole === 'DOCTOR'
+                        ? 'Doctor'
+                        : 'Patient'
+                    } Portal →`}
               </button>
             </form>
           </div>

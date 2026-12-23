@@ -3,6 +3,7 @@ export default function PatientIdCard({
   fullName = 'Verified Patient',
   bloodGroup = 'O+',
   gender = 'Not Specified',
+  age = 'Not set',
   status = 'APPROVED',
   consentCount = 1,
 }) {
@@ -52,7 +53,16 @@ export default function PatientIdCard({
           </div>
         </div>
 
-        <div className="pt-4 border-t border-[#E5E7EB] grid grid-cols-4 gap-3 text-xs">
+        <div className="pt-4 border-t border-[#E5E7EB] grid grid-cols-5 gap-2 text-xs">
+          <div>
+            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
+              Age
+            </span>
+            <span className="font-semibold text-[#0F2342] mt-0.5 block truncate">
+              {age}
+            </span>
+          </div>
+
           <div>
             <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
               Blood

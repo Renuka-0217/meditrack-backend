@@ -1,3 +1,5 @@
+import { calculateAgeFromDob } from './age';
+
 const API_BASE =
   import.meta.env.VITE_API_URL || 'https://meditrack-backend-fee1.onrender.com';
 
@@ -103,6 +105,22 @@ export function openPrescriptionLetterheadPrint({
     records[0]?.patient?.fullName ||
     localStorage.getItem('fullName') ||
     'Patient';
+  const patientDob =
+    patient.dateOfBirth ||
+    patient.dob ||
+    records[0]?.patient?.dateOfBirth ||
+    records[0]?.patient?.dob ||
+    '';
+  const computedAge =
+    typeof patient.age === 'number' && !Number.isNaN(patient.age)
+      ? patient.age
+      : calculateAgeFromDob(patientDob);
+  const patientAgeLabel = computedAge === null ? '—' : `${computedAge} yrs`;
+  const patientAddress =
+    patient.address ||
+    records[0]?.patientAddressSnapshot ||
+    records[0]?.patient?.address ||
+    '—';
   const patientWeight =
     patient.weightKg ||
     patient.weight ||
@@ -329,15 +347,15 @@ export function openPrescriptionLetterheadPrint({
 
     <div class="patient-strip">
       <div><strong>Patient Name:</strong> ${escapeHtml(patientName)}</div>
+      <div><strong>Age:</strong> ${escapeHtml(patientAgeLabel)}</div>
       <div><strong>Gender:</strong> ${escapeHtml(patientGender)}</div>
       <div><strong>Weight:</strong> ${escapeHtml(String(patientWeight))}${
         String(patientWeight).toLowerCase().includes('kg') || patientWeight === '—'
           ? ''
           : ' kg'
       }</div>
+      <div><strong>Address:</strong> ${escapeHtml(patientAddress)}</div>
       <div><strong>Report Date:</strong> ${escapeHtml(nowMeta.date)}</div>
-      <div><strong>Prescription Time:</strong> ${escapeHtml(nowMeta.time)}</div>
-      <div><strong>Total Entries:</strong> ${records.length || 1}</div>
     </div>
 
     ${recordBlocks}

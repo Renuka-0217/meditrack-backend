@@ -3,6 +3,7 @@ import api from '../api/axios';
 import Layout from '../components/Layout';
 import PatientIdCard from '../components/PatientIdCard';
 import { exportRecordsToPdf } from '../utils/pdfExport';
+import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 import ReportComparisonModal from '../components/ReportComparisonModal';
 import AiHealthAssistant from '../components/AiHealthAssistant';
 
@@ -157,6 +158,15 @@ export default function PatientDashboard() {
       localStorage.getItem('pendingGender') ||
       'Female'
   );
+  const [dateOfBirth, setDateOfBirth] = useState(() => {
+    const emailKey = (localStorage.getItem('email') || '').trim().toLowerCase();
+    return (
+      localStorage.getItem('dateOfBirth') ||
+      (emailKey ? localStorage.getItem(`meditrack_dob_${emailKey}`) : '') ||
+      localStorage.getItem('pendingDob') ||
+      ''
+    );
+  });
   const [patientAvatarUrl, setPatientAvatarUrl] = useState(
     () => localStorage.getItem('patientAvatarUrl') || ''
   );
@@ -217,6 +227,10 @@ export default function PatientDashboard() {
           setGender(saved.gender);
           localStorage.setItem('gender', saved.gender);
         }
+        if (saved.dateOfBirth) {
+          setDateOfBirth(saved.dateOfBirth);
+          localStorage.setItem('dateOfBirth', saved.dateOfBirth);
+        }
         if (saved.avatarUrl) setPatientAvatarUrl(saved.avatarUrl);
         if (saved.allergies !== undefined) setAllergies(saved.allergies);
         if (saved.chronicConditions !== undefined)
@@ -237,6 +251,11 @@ export default function PatientDashboard() {
         if (p.gender) {
           setGender(p.gender);
           localStorage.setItem('gender', p.gender);
+        }
+        if (p.dateOfBirth || p.dob) {
+          const resolvedDob = p.dateOfBirth || p.dob;
+          setDateOfBirth(resolvedDob);
+          localStorage.setItem('dateOfBirth', resolvedDob);
         }
         if (p.avatarUrl) {
           setPatientAvatarUrl(p.avatarUrl);
@@ -299,6 +318,7 @@ export default function PatientDashboard() {
         appointmentDate,
         timeSlot,
         reason,
+        patientAddressSnapshot: address,
       });
       const docName = formatDoctorTitle(
         selectedDoctor.fullName || selectedDoctor.user?.fullName || selectedDoctor.name
@@ -366,15 +386,23 @@ export default function PatientDashboard() {
       avatarUrl: patientAvatarUrl,
     };
 
-    localStorage.setItem('gender', gender);
-    localStorage.setItem(getLocalProfileKey(code), JSON.stringify(payload));
-    setPatientProfile((prev) => ({ ...(prev || {}), ...payload }));
-
     try {
       await api.put('/patient/profile', payload);
-      setMessage('Health profile updated and synced to your Digital Health Pass.');
-    } catch {
-      setMessage('Health profile saved locally on this device.');
+      localStorage.setItem('gender', gender);
+      localStorage.setItem(
+        getLocalProfileKey(code),
+        JSON.stringify({ ...payload, dateOfBirth })
+      );
+      setPatientProfile((prev) => ({ ...(prev || {}), ...payload }));
+      setMessage('Profile updated successfully.');
+    } catch (err) {
+      const errData = err.response?.data;
+      setError(
+        (typeof errData === 'string' && errData) ||
+          errData?.error ||
+          errData?.message ||
+          'Could not update profile.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -387,13 +415,23 @@ export default function PatientDashboard() {
       const idSet = new Set(Array.isArray(ids) ? ids : [ids]);
       const chosenRecords =
         subsetRecords || records.filter((r) => idSet.has(r.id));
+      const computedAge = calculateAgeFromDob(
+        dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
+      );
 
       await exportRecordsToPdf(ids, {
         records: chosenRecords.length > 0 ? chosenRecords : records,
         patient: {
           fullName: patientFullName,
           gender: gender || patientProfile?.gender,
-          weightKg: patientProfile?.weightKg || patientProfile?.weight,
+          dateOfBirth:
+            dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob,
+          age: computedAge,
+          weightKg:
+            chosenRecords[0]?.weightKg ||
+            patientProfile?.weightKg ||
+            patientProfile?.weight,
+          address: chosenRecords[0]?.patientAddressSnapshot || address,
         },
         doctor: {
           fullName:
@@ -443,6 +481,10 @@ export default function PatientDashboard() {
     patientProfile?.user?.email ||
     localStorage.getItem('email') ||
     'patient@meditrack.org';
+
+  const patientAgeLabel = formatAgeLabel(
+    dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
+  );
 
   const patientCurrentAvatar = getAvatarByGender(gender, patientAvatarUrl, false);
 
@@ -626,7 +668,7 @@ export default function PatientDashboard() {
       title="Patient Care Workspace"
       subtitle={
         patientProfile?.patientCode
-          ? `Patient ID: ${patientProfile.patientCode} · Schedule outpatient visits, manage chart consent, and review records.`
+          ? `Patient ID: ${patientProfile.patientCode} · Age: ${patientAgeLabel} · Schedule outpatient visits, manage chart consent, and review records.`
           : 'Schedule outpatient visits, track consultation status, and review clinical records.'
       }
       navItems={sidebarNavItems}
@@ -1519,6 +1561,7 @@ export default function PatientDashboard() {
               fullName={patientFullName}
               bloodGroup={bloodGroup || 'O+'}
               gender={gender || patientProfile?.gender || 'Not Specified'}
+              age={patientAgeLabel}
               status={patientProfile?.status || 'ACTIVE'}
               consentCount={grantedAccessCount}
             />
@@ -1548,7 +1591,7 @@ export default function PatientDashboard() {
               Update Health Profile
             </h2>
             <p className="text-xs text-[#64748B]">
-              Account: {patientEmail}
+              Account: {patientEmail} · Age: {patientAgeLabel}
             </p>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-[#E5E7EB]">
@@ -1581,6 +1624,32 @@ export default function PatientDashboard() {
                 <p className="text-[11px] text-[#64748B]">
                   JPG, PNG, or WebP. Leave empty to use your default gender avatar.
                 </p>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Date of Birth
+                </label>
+                <input
+                  type="date"
+                  value={dateOfBirth}
+                  disabled
+                  className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Age (Calculated from DOB)
+                </label>
+                <input
+                  type="text"
+                  value={patientAgeLabel}
+                  disabled
+                  className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
+                />
               </div>
             </div>
 
