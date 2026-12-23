@@ -1,7 +1,12 @@
 import axios from 'axios';
 
+const rawBase =
+  import.meta.env.VITE_API_URL || 'https://meditrack-backend-fee1.onrender.com';
+
+const normalizedOrigin = rawBase.replace(/\/+$/, '').replace(/\/api$/, '');
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${normalizedOrigin}/api`,
   headers: {
     'Content-Type': 'application/json',
   },
