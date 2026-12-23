@@ -12,17 +12,31 @@ const formatDoctorTitle = (name) => {
   return clean.toLowerCase().startsWith('dr.') ? clean : `Dr. ${clean}`;
 };
 
-const DOCTOR_AVATARS = [
-  'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=300&q=80',
-  'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=300&q=80',
-];
+const DEFAULT_DOCTOR_AVATARS = {
+  male: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=300&q=80',
+  female: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=300&q=80',
+  other: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=300&q=80',
+};
+
+const DEFAULT_PATIENT_AVATARS = {
+  male: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+  female: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
+  other: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+};
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 
-const getDoctorAvatar = (doc, idx = 0) =>
-  doc?.avatarUrl || DOCTOR_AVATARS[(doc?.id || idx) % DOCTOR_AVATARS.length];
+const getAvatarByGender = (gender, customAvatar, isDoctor = false) => {
+  if (customAvatar) return customAvatar;
+  const g = String(gender || '').trim().toLowerCase();
+  const map = isDoctor ? DEFAULT_DOCTOR_AVATARS : DEFAULT_PATIENT_AVATARS;
+  if (g === 'male' || g === 'm') return map.male;
+  if (g === 'female' || g === 'f') return map.female;
+  return map.other;
+};
+
+const getDoctorAvatar = (doc) =>
+  getAvatarByGender(doc?.gender || doc?.user?.gender, doc?.avatarUrl, true);
 
 const getLocalDateKey = (dateObj) => {
   const y = dateObj.getFullYear();
@@ -104,6 +118,15 @@ export default function PatientDashboard() {
   );
 
   const [bloodGroup, setBloodGroup] = useState('');
+  const [gender, setGender] = useState(
+    () =>
+      localStorage.getItem('gender') ||
+      localStorage.getItem('pendingGender') ||
+      'Female'
+  );
+  const [patientAvatarUrl, setPatientAvatarUrl] = useState(
+    () => localStorage.getItem('patientAvatarUrl') || ''
+  );
   const [allergies, setAllergies] = useState('');
   const [chronicConditions, setChronicConditions] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
@@ -155,6 +178,13 @@ export default function PatientDashboard() {
       if (p) {
         setPatientProfile(p);
         setBloodGroup(p.bloodGroup || '');
+        if (p.gender) {
+          setGender(p.gender);
+          localStorage.setItem('gender', p.gender);
+        }
+        if (p.avatarUrl) {
+          setPatientAvatarUrl(p.avatarUrl);
+        }
         setAllergies(p.allergies || '');
         setChronicConditions(p.chronicConditions || '');
         setEmergencyContact(p.emergencyContact || '');
@@ -170,6 +200,30 @@ export default function PatientDashboard() {
       }
     } catch {
     }
+  };
+
+  const handlePatientPhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Please select a valid image file.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      setPatientAvatarUrl(dataUrl);
+      localStorage.setItem('patientAvatarUrl', dataUrl);
+      setMessage('Profile photo updated.');
+      setError('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleResetPatientPhoto = () => {
+    setPatientAvatarUrl('');
+    localStorage.removeItem('patientAvatarUrl');
+    setMessage('Reverted to default gender avatar.');
   };
 
   const handleBook = async (e) => {
@@ -241,8 +295,10 @@ export default function PatientDashboard() {
     setMessage('');
     setError('');
     try {
+      localStorage.setItem('gender', gender);
       await api.put('/patient/profile', {
         bloodGroup,
+        gender,
         allergies,
         chronicConditions,
         emergencyContact,
@@ -257,11 +313,31 @@ export default function PatientDashboard() {
     }
   };
 
-  const handleDownloadPdf = async (ids, keyLabel = 'ALL') => {
+    const handleDownloadPdf = async (ids, keyLabel = 'ALL', subsetRecords = null) => {
     setError('');
     setPdfBusyId(keyLabel);
     try {
-      await exportRecordsToPdf(ids);
+      const idSet = new Set(Array.isArray(ids) ? ids : [ids]);
+      const chosenRecords =
+        subsetRecords || records.filter((r) => idSet.has(r.id));
+
+      await exportRecordsToPdf(ids, {
+        records: chosenRecords.length > 0 ? chosenRecords : records,
+        patient: {
+          fullName: patientFullName,
+          gender: gender || patientProfile?.gender,
+          weightKg: patientProfile?.weightKg || patientProfile?.weight,
+        },
+        doctor: {
+          fullName:
+            chosenRecords[0]?.doctor?.user?.fullName ||
+            chosenRecords[0]?.doctorName ||
+            '',
+          specialization: chosenRecords[0]?.doctor?.specialization || '',
+          licenseNumber: chosenRecords[0]?.doctor?.licenseNumber || '',
+          hospitalAddress: chosenRecords[0]?.doctor?.hospitalAddress || '',
+        },
+      });
       setMessage('Medical record PDF downloaded.');
     } catch (err) {
       setError(err.message);
@@ -269,6 +345,7 @@ export default function PatientDashboard() {
       setPdfBusyId(null);
     }
   };
+
 
   const getStatusBadge = (status = 'PENDING') => {
     const normalized = status.toUpperCase();
@@ -300,6 +377,8 @@ export default function PatientDashboard() {
     patientProfile?.user?.email ||
     localStorage.getItem('email') ||
     'patient@meditrack.org';
+
+  const patientCurrentAvatar = getAvatarByGender(gender, patientAvatarUrl, false);
 
   const specialties = [
     'ALL',
@@ -517,7 +596,7 @@ export default function PatientDashboard() {
             </p>
           </div>
           <img
-            src={DOCTOR_AVATARS[0]}
+            src={getDoctorAvatar(latestRecord?.doctor)}
             alt="Physician"
             className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB] shrink-0"
           />
@@ -856,7 +935,7 @@ export default function PatientDashboard() {
               </div>
             ) : (
               <div className="grid sm:grid-cols-2 gap-4">
-                {filteredDoctors.map((doc, idx) => {
+                {filteredDoctors.map((doc) => {
                   const isSelected = selectedDoctor?.id === doc.id;
                   const docName = formatDoctorTitle(
                     doc.fullName || doc.user?.fullName || doc.name || 'Specialist'
@@ -883,7 +962,7 @@ export default function PatientDashboard() {
                           </p>
                         </div>
                         <img
-                          src={getDoctorAvatar(doc, idx)}
+                          src={getDoctorAvatar(doc)}
                           alt={docName}
                           className="w-11 h-11 rounded-full object-cover border border-[#E5E7EB] shrink-0"
                         />
@@ -1368,7 +1447,7 @@ export default function PatientDashboard() {
               patientCode={patientProfile?.patientCode || 'MED-PAT-10001'}
               fullName={patientFullName}
               bloodGroup={bloodGroup || 'O+'}
-              gender={patientProfile?.gender || 'Not Specified'}
+              gender={gender || patientProfile?.gender || 'Not Specified'}
               status={patientProfile?.status || 'ACTIVE'}
               consentCount={grantedAccessCount}
             />
@@ -1401,6 +1480,39 @@ export default function PatientDashboard() {
               Account: {patientEmail}
             </p>
 
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-[#E5E7EB]">
+              <img
+                src={patientCurrentAvatar}
+                alt={patientFullName}
+                className="w-16 h-16 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+              />
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap gap-2">
+                  <label className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer">
+                    Upload Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePatientPhotoUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {patientAvatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleResetPatientPhoto}
+                      className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                    >
+                      Use Default Avatar
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#64748B]">
+                  JPG, PNG, or WebP. Leave empty to use your default gender avatar.
+                </p>
+              </div>
+            </div>
+
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-[#0F2342] mb-1">
@@ -1422,15 +1534,30 @@ export default function PatientDashboard() {
 
               <div>
                 <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Emergency Contact
+                  Gender
                 </label>
-                <input
-                  type="text"
-                  value={emergencyContact}
-                  onChange={(e) => setEmergencyContact(e.target.value)}
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                />
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                Emergency Contact
+              </label>
+              <input
+                type="text"
+                value={emergencyContact}
+                onChange={(e) => setEmergencyContact(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+              />
             </div>
 
             <div>
