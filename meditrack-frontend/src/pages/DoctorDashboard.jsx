@@ -185,11 +185,27 @@ export default function DoctorDashboard() {
         setDoctorGender(doc.gender);
         localStorage.setItem('gender', doc.gender);
       }
-      if (doc?.dateOfBirth || doc?.dob) {
-        const resolvedDob = doc.dateOfBirth || doc.dob;
+
+      const emailKey = (doc?.user?.email || localStorage.getItem('email') || '')
+        .trim()
+        .toLowerCase();
+      const resolvedDob =
+        doc?.dateOfBirth ||
+        doc?.dob ||
+        doc?.user?.dateOfBirth ||
+        doc?.user?.dob ||
+        localStorage.getItem('dateOfBirth') ||
+        (emailKey ? localStorage.getItem(`meditrack_dob_${emailKey}`) : '') ||
+        localStorage.getItem('pendingDob') ||
+        '';
+      if (resolvedDob) {
         setDoctorDob(resolvedDob);
         localStorage.setItem('dateOfBirth', resolvedDob);
+        if (emailKey) {
+          localStorage.setItem(`meditrack_dob_${emailKey}`, resolvedDob);
+        }
       }
+
       if (doc?.hospitalAddress) {
         setDoctorAddress(doc.hospitalAddress);
         localStorage.setItem('hospitalAddress', doc.hospitalAddress);
@@ -210,64 +226,6 @@ export default function DoctorDashboard() {
   useEffect(() => {
     fetchDoctorDashboard();
   }, [fetchDoctorDashboard]);
-
-  const handleDoctorPhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setMessage({ type: 'error', text: 'Please select a valid image file.' });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setDoctorAvatarUrl(dataUrl);
-      localStorage.setItem('doctorAvatarUrl', dataUrl);
-      setMessage({ type: 'success', text: 'Profile photo updated.' });
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleResetDoctorPhoto = () => {
-    setDoctorAvatarUrl('');
-    localStorage.removeItem('doctorAvatarUrl');
-    setMessage({ type: 'success', text: 'Reverted to default gender avatar.' });
-  };
-
-  const handleSaveDoctorProfile = async (e) => {
-    e.preventDefault();
-    const { headers } = getAuthHeaders();
-    const payload = {
-      gender: doctorGender,
-      hospitalAddress: doctorAddress.trim(),
-      avatarUrl: doctorAvatarUrl,
-    };
-
-    try {
-      const res = await fetch(`${API}/profile`, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || data.message || 'Could not update profile.');
-      }
-
-      localStorage.setItem('gender', doctorGender);
-      localStorage.setItem('hospitalAddress', doctorAddress.trim());
-      setDoctorProfile((prev) => ({ ...(prev || {}), ...payload }));
-      setMessage({
-        type: 'success',
-        text: 'Profile updated successfully.',
-      });
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text: err.message || 'Could not update profile.',
-      });
-    }
-  };
 
   const openPatientChart = useCallback(
     async (codeToLoad, preserveSavedState = false) => {
@@ -594,12 +552,6 @@ export default function DoctorDashboard() {
       icon: '⌕',
       badge: patientData ? '1' : null,
     },
-    {
-      id: 'profile',
-      label: 'Edit Profile',
-      icon: '✎',
-      badge: null,
-    },
   ];
 
   return (
@@ -678,13 +630,6 @@ export default function DoctorDashboard() {
               <p className="text-base font-semibold text-[#0F2342] truncate">
                 {doctorProfile?.specialization || 'General OPD'}
               </p>
-              <button
-                type="button"
-                onClick={() => setActiveTab('profile')}
-                className="text-[11px] text-[#B91C3C] hover:underline cursor-pointer"
-              >
-                Edit Profile
-              </button>
             </div>
           </div>
         </div>
@@ -711,17 +656,6 @@ export default function DoctorDashboard() {
             }`}
           >
             Patient Chart Lookup
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`px-4 py-2.5 rounded-[8px] text-[13px] font-medium transition-colors cursor-pointer ${
-              activeTab === 'profile'
-                ? 'bg-[#B91C3C] text-white'
-                : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
-            }`}
-          >
-            Edit Profile
           </button>
         </div>
 
@@ -1164,105 +1098,6 @@ export default function DoctorDashboard() {
                 </div>
               </div>
             )}
-          </section>
-        )}
-
-        {activeTab === 'profile' && (
-          <section className="max-w-2xl">
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-6">
-              <div>
-                <h2 className="text-base font-semibold text-[#0F2342]">
-                  Edit Doctor Profile
-                </h2>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Age: {doctorAgeLabel} · Upload your own photo or use the default avatar for your selected gender.
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-5 border-b border-[#E5E7EB]">
-                <img
-                  src={doctorCurrentAvatar}
-                  alt={doctorDisplayLabel || 'Doctor'}
-                  className="w-20 h-20 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-                />
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    <label className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer">
-                      Upload Photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleDoctorPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    {doctorAvatarUrl && (
-                      <button
-                        type="button"
-                        onClick={handleResetDoctorPhoto}
-                        className="px-3.5 py-2 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
-                      >
-                        Use Default Avatar
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#64748B]">
-                    JPG, PNG, or WebP. Shown on your dashboard and prescription profile.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleSaveDoctorProfile} className="space-y-4">
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                      Gender
-                    </label>
-                    <select
-                      value={doctorGender}
-                      onChange={(e) => setDoctorGender(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] focus:outline-none focus:border-[#0F2342]"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                      Medical License ID
-                    </label>
-                    <input
-                      type="text"
-                      disabled
-                      value={doctorProfile?.licenseNumber || 'Not available'}
-                      className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FBF6F0] border border-[#E5E7EB] text-sm text-[#64748B]"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Hospital / Clinic Address
-                  </label>
-                  <input
-                    type="text"
-                    value={doctorAddress}
-                    onChange={(e) => setDoctorAddress(e.target.value)}
-                    placeholder="Address, city, state"
-                    className="w-full px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-[#E5E7EB] text-sm text-[#1E293B] placeholder-[#64748B] focus:outline-none focus:border-[#0F2342]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-[8px] text-[13px] font-medium bg-[#0F2342] hover:bg-[#193259] text-white cursor-pointer"
-                >
-                  Save Profile Changes
-                </button>
-              </form>
-            </div>
           </section>
         )}
       </div>
