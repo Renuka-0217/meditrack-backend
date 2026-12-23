@@ -133,12 +133,18 @@ export function openPrescriptionLetterheadPrint({
     localStorage.getItem('gender') ||
     '—';
 
-  const nowMeta = formatDateTime(records[0]?.visitDate || records[0]?.createdAt);
+  const generatedMeta = formatDateTime(new Date());
+  const primaryRecordDate =
+    records[0]?.visitDate || records[0]?.createdAt || records[0]?.date || '';
+  const prescribedMeta = primaryRecordDate
+    ? formatDateTime(primaryRecordDate)
+    : generatedMeta;
   const reportId = `MR-${Date.now().toString().slice(-6)}`;
 
   const recordBlocks = (records.length > 0 ? records : [{}])
     .map((rec, i) => {
-      const meta = formatDateTime(rec.visitDate || rec.createdAt);
+      const rawDate = rec.visitDate || rec.createdAt || rec.date;
+      const meta = formatDateTime(rawDate);
       const rows = parsePrescriptionRows(rec.prescription);
       const tableRowsHtml = rows
         .map(
@@ -161,7 +167,7 @@ export function openPrescriptionLetterheadPrint({
             <span><strong>Record #${escapeHtml(rec.id || i + 1)}</strong> · Diagnosis: ${escapeHtml(
               rec.diagnosis || 'Consultation'
             )}</span>
-            <span>Issued: ${escapeHtml(meta.date)} at ${escapeHtml(meta.time)}</span>
+            <span>Prescribed: ${escapeHtml(meta.date)} · ${escapeHtml(meta.time)}</span>
           </div>
           ${
             rec.symptoms
@@ -340,8 +346,8 @@ export function openPrescriptionLetterheadPrint({
       <div class="report-badge">
         <strong>PRESCRIPTION REPORT</strong>
         <span>ID: ${escapeHtml(reportId)}</span><br />
-        <span>Date: ${escapeHtml(nowMeta.date)}</span><br />
-        <span>Time: ${escapeHtml(nowMeta.time)}</span>
+        <span>Prescribed: ${escapeHtml(prescribedMeta.date)}</span><br />
+        <span>Exported: ${escapeHtml(generatedMeta.date)} ${escapeHtml(generatedMeta.time)}</span>
       </div>
     </header>
 
@@ -355,7 +361,7 @@ export function openPrescriptionLetterheadPrint({
           : ' kg'
       }</div>
       <div><strong>Address:</strong> ${escapeHtml(patientAddress)}</div>
-      <div><strong>Report Date:</strong> ${escapeHtml(nowMeta.date)}</div>
+      <div><strong>Prescribed Date:</strong> ${escapeHtml(prescribedMeta.date)}</div>
     </div>
 
     ${recordBlocks}
