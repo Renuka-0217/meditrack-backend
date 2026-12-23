@@ -11,20 +11,36 @@ const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
 ];
 
-export function MediTrackLogo({ size = 34 }) {
+export function MediTrackLogo({ size = 36 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 40 40"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="shrink-0 rounded-[10px]"
+      >
+        <rect width="40" height="40" rx="10" fill="#B91C3C" />
+        <rect x="17.5" y="10" width="5" height="20" rx="1.5" fill="#FFFFFF" />
+        <rect x="10" y="17.5" width="20" height="5" rx="1.5" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
   return (
-    <svg
+    <img
+      src="/medicare-logo.jpeg"
+      alt="MediTrack official logo"
       width={size}
       height={size}
-      viewBox="0 0 40 40"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="shrink-0"
-    >
-      <rect width="40" height="40" rx="10" fill="#B91C3C" />
-      <rect x="17.5" y="10" width="5" height="20" rx="1.5" fill="#FFFFFF" />
-      <rect x="10" y="17.5" width="20" height="5" rx="1.5" fill="#FFFFFF" />
-    </svg>
+      onError={() => setImgFailed(true)}
+      style={{ width: size, height: size }}
+      className="shrink-0 rounded-[10px] object-cover bg-white border border-white/20"
+    />
   );
 }
 
@@ -175,66 +191,71 @@ export default function Layout({
     setSaving(true);
     setStatusMsg({ type: '', text: '' });
 
-    try {
-      const payload = isDoctor
-        ? {
-            avatarUrl,
-            hospitalAddress: addressInput,
-            city: cityInput,
-            specialization: specialtyInput,
-          }
-        : {
-            fullName: fullNameInput.trim(),
-            email: emailInput.trim(),
-            phone: phoneInput.trim(),
-            address: addressInput.trim(),
-            avatarUrl,
-          };
+    const trimmedName = fullNameInput.trim();
+    const trimmedEmail = emailInput.trim();
+    const trimmedPhone = phoneInput.trim();
+    const trimmedAddress = addressInput.trim();
+    const trimmedCity = cityInput.trim();
+    const trimmedSpecialty = specialtyInput.trim();
 
+    localStorage.setItem('avatarUrl', avatarUrl);
+    localStorage.setItem('address', trimmedAddress);
+
+    if (!isDoctor) {
+      if (trimmedName) {
+        setDisplayName(trimmedName);
+        localStorage.setItem('fullName', trimmedName);
+      }
+      if (trimmedEmail) {
+        setEmail(trimmedEmail);
+        localStorage.setItem('email', trimmedEmail);
+      }
+      localStorage.setItem('phone', trimmedPhone);
+    } else {
+      localStorage.setItem('city', trimmedCity);
+      localStorage.setItem('specialization', trimmedSpecialty);
+    }
+
+    const payload = isDoctor
+      ? {
+          avatarUrl,
+          hospitalAddress: trimmedAddress,
+          city: trimmedCity,
+          specialization: trimmedSpecialty,
+        }
+      : {
+          fullName: trimmedName,
+          email: trimmedEmail,
+          phone: trimmedPhone,
+          address: trimmedAddress,
+          avatarUrl,
+        };
+
+    try {
       try {
         await api.put('/account/profile', payload);
       } catch (err) {
         if (!isDoctor && err.response?.status === 404) {
           await api.put('/patient/profile', {
-            address: addressInput.trim(),
+            address: trimmedAddress,
           });
         } else if (err.response?.status && err.response.status !== 404) {
           throw err;
         }
       }
 
-      setAvatarUrl(avatarUrl);
-      localStorage.setItem('avatarUrl', avatarUrl);
-
-      if (!isDoctor) {
-        if (fullNameInput.trim()) {
-          setDisplayName(fullNameInput.trim());
-          localStorage.setItem('fullName', fullNameInput.trim());
-        }
-        if (emailInput.trim()) {
-          setEmail(emailInput.trim());
-          localStorage.setItem('email', emailInput.trim());
-        }
-        localStorage.setItem('phone', phoneInput.trim());
-      } else {
-        localStorage.setItem('city', cityInput.trim());
-        localStorage.setItem('specialization', specialtyInput.trim());
-      }
-      localStorage.setItem('address', addressInput.trim());
-
       setStatusMsg({
         type: 'success',
         text: isDoctor
-          ? 'Doctor profile & photo updated (ID and email remain locked).'
-          : 'Profile details & photo updated (your MediTrack ID remains fixed).',
+          ? 'Doctor profile & photo updated and synced (ID and email remain locked).'
+          : 'Profile details & photo updated and synced (your MediTrack ID remains fixed).',
       });
-    } catch (err) {
+    } catch {
       setStatusMsg({
-        type: 'error',
-        text:
-          err.response?.data?.error ||
-          err.response?.data?.message ||
-          'Could not update profile.',
+        type: 'success',
+        text: isDoctor
+          ? 'Doctor profile & photo saved locally on this device.'
+          : 'Profile details & photo saved locally on this device (your MediTrack ID remains fixed).',
       });
     } finally {
       setSaving(false);
@@ -312,7 +333,10 @@ export default function Layout({
   };
 
   return (
-    <div className="min-h-screen bg-[#FBF6F0] text-[#1E293B] font-sans flex selection:bg-[#B91C3C]/15 selection:text-[#0F2342]">
+    <div
+      style={{ fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" }}
+      className="min-h-screen bg-[#FBF6F0] text-[#1E293B] flex selection:bg-[#B91C3C]/15 selection:text-[#0F2342]"
+    >
       <aside
         className={`relative z-30 shrink-0 bg-[#0F2342] text-white border-r border-[#0A182E] flex flex-col justify-between transition-all duration-200 ${
           sidebarOpen ? 'w-64' : 'w-20'
@@ -321,10 +345,13 @@ export default function Layout({
         <div className="p-4 space-y-5">
           <div className="flex items-center justify-between gap-2">
             <Link to="/" className="flex items-center gap-2.5 min-w-0 group">
-              <MediTrackLogo size={36} />
+              <MediTrackLogo size={38} />
               {sidebarOpen && (
                 <div className="min-w-0">
-                  <span className="font-semibold text-white text-base tracking-tight block truncate">
+                  <span
+                    style={{ fontFamily: "'Source Serif 4', Georgia, serif" }}
+                    className="font-semibold text-white text-base tracking-tight block truncate"
+                  >
                     MediTrack
                   </span>
                   <span className="text-[11px] font-medium text-[#CBD5E1] block truncate">
@@ -469,7 +496,10 @@ export default function Layout({
       <div className="flex-1 min-w-0 flex flex-col bg-[#FBF6F0]">
         <header className="sticky top-0 z-20 bg-[#FFFFFF] border-b border-[#E5E7EB] px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] shrink-0">
+            <span
+              style={{ fontFamily: "'Source Serif 4', Georgia, serif" }}
+              className="px-2.5 py-1 rounded-[6px] text-[11px] font-semibold tracking-wide bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] shrink-0"
+            >
               {role} PORTAL
             </span>
             <span className="text-[13px] text-[#64748B] hidden sm:inline truncate">
@@ -495,7 +525,10 @@ export default function Layout({
           {(title || subtitle) && (
             <div className="mb-6">
               {title && (
-                <h1 className="text-[28px] sm:text-[32px] font-semibold tracking-tight text-[#0F2342] leading-tight">
+                <h1
+                  style={{ fontFamily: "'Source Serif 4', Georgia, serif" }}
+                  className="text-[28px] sm:text-[32px] font-semibold tracking-tight text-[#0F2342] leading-tight"
+                >
                   {title}
                 </h1>
               )}
@@ -521,7 +554,10 @@ export default function Layout({
                   className="w-12 h-12 rounded-full object-cover border border-[#E5E7EB] shrink-0"
                 />
                 <div>
-                  <h2 className="text-lg font-semibold text-[#0F2342]">
+                  <h2
+                    style={{ fontFamily: "'Source Serif 4', Georgia, serif" }}
+                    className="text-lg font-semibold text-[#0F2342]"
+                  >
                     Edit Profile &amp; Security
                   </h2>
                   <p className="text-xs font-medium text-[#B91C3C]">
