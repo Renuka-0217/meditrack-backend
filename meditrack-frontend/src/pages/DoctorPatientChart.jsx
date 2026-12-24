@@ -7,6 +7,12 @@ import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 
 const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
 
+const formatDoctorName = (name) => {
+  if (!name || !name.trim()) return '';
+  const clean = name.trim();
+  return clean.toLowerCase().startsWith('dr.') ? clean : `Dr. ${clean}`;
+};
+
 const getLocalDateKey = (dateObj) => {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -17,7 +23,9 @@ const getLocalDateKey = (dateObj) => {
 const extractDateKey = (rawValue) => {
   if (!rawValue) return '';
   const str = String(rawValue).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    return str.slice(0, 10);
+  }
   const parsed = new Date(str);
   if (Number.isNaN(parsed.getTime())) return '';
   return getLocalDateKey(parsed);
@@ -26,7 +34,7 @@ const extractDateKey = (rawValue) => {
 const matchesSummaryFilter = (record, filterMode, customDate, query) => {
   const q = String(query || '').trim().toLowerCase();
   if (q) {
-    const hay = [
+    const haystack = [
       record.diagnosis,
       record.symptoms,
       record.prescription,
@@ -35,27 +43,29 @@ const matchesSummaryFilter = (record, filterMode, customDate, query) => {
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
-    if (!hay.includes(q)) return false;
+    if (!haystack.includes(q)) return false;
   }
 
   if (filterMode === 'ALL') return true;
-  const key = extractDateKey(record.visitDate || record.createdAt);
-  if (!key) return false;
+  const dateKey = extractDateKey(record.visitDate || record.createdAt);
+  if (!dateKey) return false;
 
   const now = new Date();
   const todayKey = getLocalDateKey(now);
 
-  if (filterMode === 'TODAY') return key === todayKey;
-  if (filterMode === 'DATE') return customDate ? key === customDate : true;
+  if (filterMode === 'TODAY') return dateKey === todayKey;
+  if (filterMode === 'DATE') return customDate ? dateKey === customDate : true;
 
-  const [y, m, d] = key.split('-').map(Number);
+  const [y, m, d] = dateKey.split('-').map(Number);
   const itemDate = new Date(y, m - 1, d);
 
   if (filterMode === 'WEEK') {
     const sevenDaysAgo = new Date(now);
     sevenDaysAgo.setDate(now.getDate() - 7);
     sevenDaysAgo.setHours(0, 0, 0, 0);
-    return itemDate >= sevenDaysAgo && itemDate <= now;
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+    return itemDate >= sevenDaysAgo && itemDate <= endOfToday;
   }
 
   if (filterMode === 'MONTH') {
@@ -78,27 +88,42 @@ export default function DoctorPatientChart() {
   const location = useLocation();
   const stateData = location.state || {};
 
-  const cleanCode = decodeURIComponent(patientCode || stateData.patientCode || '').trim();
+  const cleanCode = decodeURIComponent(
+    patientCode || stateData.patientCode || ''
+  ).trim();
 
-  const [section, setSection] = useState('summary'); // 'summary' | 'emergency' | 'prescription'
+  const [section, setSection] = useState('summary');
   const [patientData, setPatientData] = useState(stateData.patientSummary || null);
-  const [records, setRecords] = useState([]);
+  const [patientRecords, setPatientRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
   const [summaryFilter, setSummaryFilter] = useState('ALL');
-  const [summaryDate, setSummaryDate] = useState(() => getLocalDateKey(new Date()));
+  const [summaryDate, setSummaryDate] = useState(() =>
+    getLocalDateKey(new Date())
+  );
   const [summarySearch, setSummarySearch] = useState('');
 
   const [diagnosis, setDiagnosis] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [weightKg, setWeightKg] = useState('');
   const [prescription, setPrescription] = useState('');
-  const [saving, setSaving] = useState(false);
+
+  const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+      token,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    };
+  };
 
   const loadPatientChart = useCallback(async () => {
-    const token = localStorage.getItem('token');
+    const { token, headers } = getAuthHeaders();
     if (!token) {
       navigate('/login');
       return;
@@ -107,11 +132,6 @@ export default function DoctorPatientChart() {
 
     setLoading(true);
     try {
-      const headers = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      };
-
       const searchRes = await fetch(
         `${API}/patients/search?patientCode=${encodeURIComponent(cleanCode)}`,
         { headers }
@@ -127,9 +147,9 @@ export default function DoctorPatientChart() {
       );
       if (recRes.ok) {
         const recData = await recRes.json().catch(() => ({}));
-        setRecords(Array.isArray(recData.records) ? recData.records : []);
+        setPatientRecords(Array.isArray(recData.records) ? recData.records : []);
       } else {
-        setRecords([]);
+        setPatientRecords([]);
       }
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
@@ -142,16 +162,16 @@ export default function DoctorPatientChart() {
     loadPatientChart();
   }, [loadPatientChart]);
 
-  const filteredRecords = records.filter((rec) =>
+  const filteredRecords = patientRecords.filter((rec) =>
     matchesSummaryFilter(rec, summaryFilter, summaryDate, summarySearch)
   );
 
   const handleDownloadPdf = async () => {
-    const ids = filteredRecords.map((r) => r.id).filter(Boolean);
+    const ids = filteredRecords.map((rec) => rec.id).filter(Boolean);
     if (ids.length === 0) {
       setMessage({
         type: 'error',
-        text: 'No clinical records available to export as PDF.',
+        text: 'No patient records available to export as PDF.',
       });
       return;
     }
@@ -166,14 +186,22 @@ export default function DoctorPatientChart() {
           gender: patientData?.gender,
           dateOfBirth: dob,
           age: calculateAgeFromDob(dob),
-          address: patientData?.address || patientData?.city || '',
-          weightKg: filteredRecords[0]?.weightKg || patientData?.weightKg || '',
+          address:
+            filteredRecords[0]?.patientAddressSnapshot ||
+            patientData?.address ||
+            patientData?.city ||
+            '',
+          weightKg:
+            filteredRecords[0]?.weightKg ||
+            patientData?.weightKg ||
+            patientData?.weight ||
+            '',
         },
         doctor: stateData.doctor || {
           fullName: localStorage.getItem('fullName') || '',
         },
       });
-      setMessage({ type: 'success', text: 'Patient report PDF downloaded.' });
+      setMessage({ type: 'success', text: 'Patient medical report PDF downloaded.' });
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
     } finally {
@@ -183,7 +211,7 @@ export default function DoctorPatientChart() {
 
   const handleSavePrescription = async (e) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
+    const { token, headers } = getAuthHeaders();
     if (!token || !cleanCode) return;
 
     setSaving(true);
@@ -191,10 +219,7 @@ export default function DoctorPatientChart() {
     try {
       const res = await fetch(`${API}/records`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({
           patientCode: cleanCode,
           diagnosis,
@@ -214,7 +239,7 @@ export default function DoctorPatientChart() {
       setPrescription('');
       setMessage({
         type: 'success',
-        text: 'Prescription saved and added to the patient summary.',
+        text: 'Clinical note and prescription saved to patient records.',
       });
       await loadPatientChart();
       setSection('summary');
@@ -232,26 +257,27 @@ export default function DoctorPatientChart() {
     stateData.patientSummary?.user?.fullName ||
     'Patient';
 
-  const timelineEvents = filteredRecords.map((rec) => ({
-    id: `rec-${rec.id}`,
-    type: 'DIAGNOSIS',
-    date: rec.visitDate
-      ? new Date(rec.visitDate).toLocaleDateString()
-      : rec.createdAt
-      ? new Date(rec.createdAt).toLocaleDateString()
-      : 'Visit Note',
-    code: `REC-${rec.id}`,
-    title: rec.diagnosis || 'Clinical Consultation',
-    subtitle: rec.doctor?.user?.fullName
-      ? `Attending: ${rec.doctor.user.fullName}`
-      : 'Verified Clinical Entry',
-    details: rec.symptoms || 'No symptoms recorded.',
-    prescription: rec.prescription || 'None',
-    meta: rec.weightKg ? `Weight: ${rec.weightKg} kg` : 'Verified Record',
-  }));
+  const timelineEvents = filteredRecords.map((rec) => {
+    const loggedBy = formatDoctorName(rec.doctor?.user?.fullName);
+    return {
+      id: `doc-rec-${rec.id}`,
+      type: 'DIAGNOSIS',
+      date: rec.visitDate
+        ? new Date(rec.visitDate).toLocaleDateString()
+        : rec.createdAt
+        ? new Date(rec.createdAt).toLocaleDateString()
+        : 'Visit Note',
+      code: `REC-${rec.id}`,
+      title: rec.diagnosis || 'Visit Diagnosis',
+      subtitle: loggedBy ? `Logged by ${loggedBy}` : 'Verified Clinical Record',
+      details: rec.symptoms || 'No symptoms recorded.',
+      prescription: rec.prescription || 'None',
+      meta: rec.weightKg ? `Weight: ${rec.weightKg} kg` : 'Verified Clinician Access',
+    };
+  });
 
   const sidebarNavItems = [
-    { id: 'summary', label: 'Summary', icon: '◈', badge: records.length },
+    { id: 'summary', label: 'Summary', icon: '◈', badge: patientRecords.length },
     { id: 'emergency', label: 'Emergency', icon: '!' },
     { id: 'prescription', label: 'Prescription', icon: '+' },
   ];
@@ -269,39 +295,24 @@ export default function DoctorPatientChart() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSection('summary')}
-              className={`px-4 py-2 rounded-[8px] text-xs font-medium cursor-pointer ${
-                section === 'summary'
-                  ? 'bg-[#B91C3C] text-white'
-                  : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB]'
-              }`}
-            >
-              1. Patient Summary
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('emergency')}
-              className={`px-4 py-2 rounded-[8px] text-xs font-medium cursor-pointer ${
-                section === 'emergency'
-                  ? 'bg-[#B91C3C] text-white'
-                  : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB]'
-              }`}
-            >
-              2. Emergency Profile
-            </button>
-            <button
-              type="button"
-              onClick={() => setSection('prescription')}
-              className={`px-4 py-2 rounded-[8px] text-xs font-medium cursor-pointer ${
-                section === 'prescription'
-                  ? 'bg-[#B91C3C] text-white'
-                  : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB]'
-              }`}
-            >
-              3. Manual Prescription
-            </button>
+            {[
+              ['summary', '1. Patient Summary'],
+              ['emergency', '2. Emergency Profile'],
+              ['prescription', '3. Manual Prescription'],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSection(id)}
+                className={`px-4 py-2 rounded-[8px] text-xs font-medium cursor-pointer ${
+                  section === id
+                    ? 'bg-[#B91C3C] text-white'
+                    : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -325,13 +336,20 @@ export default function DoctorPatientChart() {
 
         {message.text && (
           <div
-            className={`p-4 rounded-[10px] border text-[13px] font-medium ${
+            className={`p-4 rounded-[10px] border text-[13px] font-medium flex items-center justify-between gap-3 ${
               message.type === 'error'
                 ? 'bg-rose-50 border-rose-200 text-rose-800'
                 : 'bg-[#EEF2F6] border-[#CBD5E1] text-[#0F2342]'
             }`}
           >
-            {message.text}
+            <span>{message.text}</span>
+            <button
+              type="button"
+              onClick={() => setMessage({ type: '', text: '' })}
+              className="text-xs underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
           </div>
         )}
 
@@ -343,7 +361,7 @@ export default function DoctorPatientChart() {
                   Clinical Summary &amp; History ({filteredRecords.length})
                 </h2>
                 <p className="text-xs text-[#64748B]">
-                  Filter by date, week, month, year, or search notes.
+                  Filter past consultations by date, week, month, year, or search notes.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -365,7 +383,9 @@ export default function DoctorPatientChart() {
                         : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB]'
                     }`}
                   >
-                    {mode === 'ALL' ? 'All' : mode.charAt(0) + mode.slice(1).toLowerCase()}
+                    {mode === 'ALL'
+                      ? 'All'
+                      : mode.charAt(0) + mode.slice(1).toLowerCase()}
                   </button>
                 ))}
                 <input
@@ -375,7 +395,11 @@ export default function DoctorPatientChart() {
                     setSummaryDate(e.target.value);
                     setSummaryFilter('DATE');
                   }}
-                  className="px-2.5 py-1.5 rounded-[8px] text-xs border border-[#E5E7EB] bg-[#FFFFFF]"
+                  className={`px-2.5 py-1.5 rounded-[8px] text-xs bg-[#FFFFFF] border cursor-pointer ${
+                    summaryFilter === 'DATE'
+                      ? 'border-[#B91C3C] text-[#0F2342] font-medium'
+                      : 'border-[#E5E7EB] text-[#1E293B]'
+                  }`}
                 />
               </div>
             </div>
@@ -415,14 +439,20 @@ export default function DoctorPatientChart() {
               <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
                 <p className="text-[#64748B] font-semibold uppercase">Emergency Contact</p>
                 <p className="text-sm font-semibold text-[#0F2342] mt-1">
-                  {patientData?.emergencyContact || patientData?.phone || 'Not provided'}
+                  {patientData?.emergencyContact ||
+                    patientData?.phone ||
+                    'Not provided'}
                 </p>
               </div>
               <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB] sm:col-span-2">
-                <p className="text-[#64748B] font-semibold uppercase">Latest Critical Note</p>
+                <p className="text-[#64748B] font-semibold uppercase">
+                  Latest Critical Note
+                </p>
                 <p className="text-sm text-[#0F2342] mt-1">
-                  {records[0]?.diagnosis
-                    ? `${records[0].diagnosis} — ${records[0].prescription || 'See summary'}`
+                  {patientRecords[0]?.diagnosis
+                    ? `${patientRecords[0].diagnosis} — ${
+                        patientRecords[0].prescription || 'See summary'
+                      }`
                     : 'No prior clinical events recorded.'}
                 </p>
               </div>
@@ -461,10 +491,11 @@ export default function DoctorPatientChart() {
                   required
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
-                  placeholder="e.g., Acute Viral Pharyngitis"
+                  placeholder="e.g., Seasonal Viral Fever"
                   className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
                 />
               </div>
+
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#0F2342] mb-1">
@@ -475,13 +506,13 @@ export default function DoctorPatientChart() {
                     required
                     value={symptoms}
                     onChange={(e) => setSymptoms(e.target.value)}
-                    placeholder="Fever, throat pain, temperature..."
+                    placeholder="Observed vitals and symptoms..."
                     className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Weight (kg)
+                    Patient Weight (kg)
                   </label>
                   <input
                     type="number"
@@ -494,6 +525,7 @@ export default function DoctorPatientChart() {
                   />
                 </div>
               </div>
+
               <div>
                 <label className="block text-xs font-medium text-[#0F2342] mb-1">
                   Prescription &amp; Care Instructions
@@ -503,10 +535,11 @@ export default function DoctorPatientChart() {
                   required
                   value={prescription}
                   onChange={(e) => setPrescription(e.target.value)}
-                  placeholder="Medication names, dosage, duration, and follow-up..."
+                  placeholder="Medications, dosage, duration, and follow-up instructions..."
                   className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
                 />
               </div>
+
               <button
                 type="submit"
                 disabled={saving}
