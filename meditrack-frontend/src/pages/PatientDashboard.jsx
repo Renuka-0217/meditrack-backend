@@ -593,10 +593,14 @@ export default function PatientDashboard() {
             dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob,
           age: computedAge,
           weightKg:
-            chosenRecords[0]?.weightKg ||
-            patientProfile?.weightKg ||
+            chosenRecords[0]?.weightKg ??
+            patientProfile?.weightKg ??
             patientProfile?.weight,
-          address: chosenRecords[0]?.patientAddressSnapshot || address,
+          address:
+            chosenRecords[0]?.patientAddressSnapshot ||
+            address ||
+            patientProfile?.address ||
+            '',
         },
         doctor:
           chosenRecords.length === 1 && chosenRecords[0]?.doctor
@@ -811,10 +815,14 @@ export default function PatientDashboard() {
             dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
           ),
           weightKg:
-            viewedRecord.weightKg ||
-            patientProfile?.weightKg ||
+            viewedRecord.weightKg ??
+            patientProfile?.weightKg ??
             patientProfile?.weight,
-          address: viewedRecord.patientAddressSnapshot || address,
+          address:
+            viewedRecord.patientAddressSnapshot ||
+            address ||
+            patientProfile?.address ||
+            '',
         },
         doctor: viewedRecord.doctor || {},
       })
@@ -1791,7 +1799,6 @@ export default function PatientDashboard() {
           </div>
 
           <div className="lg:col-span-7 space-y-6">
-            {/* Emergency & Critical Profile (View-first; gated behind Update Emergency Record) */}
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1927,7 +1934,7 @@ export default function PatientDashboard() {
                       <button
                         type="button"
                         onClick={handleResetPatientPhoto}
-                        className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                        className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
                       >
                         Use Default Avatar
                       </button>
@@ -2085,6 +2092,12 @@ export default function PatientDashboard() {
                 <strong className="text-[#0F2342]">Diagnosis:</strong>{' '}
                 {viewerPayload.diagnosis}
               </p>
+              {viewerPayload.address && viewerPayload.address !== '—' && (
+                <p>
+                  <strong className="text-[#0F2342]">Address:</strong>{' '}
+                  {viewerPayload.address}
+                </p>
+              )}
               {viewerPayload.symptoms && (
                 <p>
                   <strong className="text-[#0F2342]">Symptoms / Vitals:</strong>{' '}

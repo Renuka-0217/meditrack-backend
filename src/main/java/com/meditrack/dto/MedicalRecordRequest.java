@@ -11,7 +11,7 @@ public class MedicalRecordRequest {
     private Double weightKg;
     private String prescription;
     private String additionalInstructions;
-    private List rxItems;
+    private List<?> rxItems;
     private String notes;
     private LocalDateTime visitDate;
 
@@ -66,11 +66,11 @@ public class MedicalRecordRequest {
         this.additionalInstructions = additionalInstructions;
     }
 
-    public List getRxItems() {
+    public List<?> getRxItems() {
         return rxItems;
     }
 
-    public void setRxItems(List rxItems) {
+    public void setRxItems(List<?> rxItems) {
         this.rxItems = rxItems;
     }
 

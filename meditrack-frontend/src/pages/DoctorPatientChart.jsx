@@ -7,6 +7,14 @@ import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 
 const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
 
+const createEmptyRxRow = () => ({
+  medication: '',
+  dosageFrequency: '',
+  route: 'Oral',
+  duration: '',
+  remarks: '',
+});
+
 const formatDoctorName = (name) => {
   if (!name || !name.trim()) return '';
   const clean = name.trim();
@@ -140,10 +148,7 @@ export default function DoctorPatientChart() {
   const [diagnosis, setDiagnosis] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [weightKg, setWeightKg] = useState('');
-  const [medication, setMedication] = useState('');
-  const [dosageFrequency, setDosageFrequency] = useState('');
-  const [route, setRoute] = useState('Oral');
-  const [duration, setDuration] = useState('');
+  const [rxRows, setRxRows] = useState([createEmptyRxRow()]);
   const [additionalInstructions, setAdditionalInstructions] = useState('');
 
   const getAuthHeaders = () => {
@@ -229,12 +234,13 @@ export default function DoctorPatientChart() {
       address:
         record?.patientAddressSnapshot ||
         patientData?.address ||
+        patientData?.addressSnapshot ||
         patientData?.city ||
         '',
       weightKg:
-        record?.weightKg ||
-        patientData?.weightKg ||
-        patientData?.weight ||
+        record?.weightKg ??
+        patientData?.weightKg ??
+        patientData?.weight ??
         '',
     };
   };
@@ -343,6 +349,20 @@ export default function DoctorPatientChart() {
     }
   };
 
+  const updateRxRow = (index, field, value) => {
+    setRxRows((prev) =>
+      prev.map((row, idx) => (idx === index ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const addRxRow = () => {
+    setRxRows((prev) => [...prev, createEmptyRxRow()]);
+  };
+
+  const removeRxRow = (index) => {
+    setRxRows((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== index) : prev));
+  };
+
   const handleSavePrescription = async (e) => {
     e.preventDefault();
     const { token, headers } = getAuthHeaders();
@@ -351,29 +371,45 @@ export default function DoctorPatientChart() {
     setSaving(true);
     setMessage({ type: '', text: '' });
     try {
-      const cleanMed = medication.trim();
-      const cleanDosage = dosageFrequency.trim();
-      const cleanRoute = (route || 'Oral').trim();
-      const cleanDuration = duration.trim() || '—';
+      const validRows = rxRows
+        .map((row) => ({
+          medication: row.medication.trim(),
+          dosageFrequency: row.dosageFrequency.trim(),
+          route: (row.route || 'Oral').trim(),
+          duration: row.duration.trim() || '—',
+          remarks: row.remarks.trim(),
+        }))
+        .filter((row) => row.medication);
+
+      if (validRows.length === 0) {
+        throw new Error('Please enter at least one medication.');
+      }
+
       const cleanInstructions = additionalInstructions.trim();
 
-      const rxLine = [cleanMed, cleanDosage, cleanRoute, cleanDuration]
-        .filter(Boolean)
-        .join(' | ');
+      const rxLines = validRows.map((row) =>
+        [
+          row.medication,
+          row.dosageFrequency,
+          row.route,
+          row.duration,
+          row.remarks || '—',
+        ]
+          .filter(Boolean)
+          .join(' | ')
+      );
       const combinedPrescription = cleanInstructions
-        ? `${rxLine}\nAdditional Instructions: ${cleanInstructions}`
-        : rxLine;
+        ? `${rxLines.join('\n')}\nAdditional Instructions: ${cleanInstructions}`
+        : rxLines.join('\n');
 
-      const rxItems = [
-        {
-          medication: cleanMed,
-          dosage: cleanDosage,
-          frequency: cleanDosage,
-          route: cleanRoute,
-          duration: cleanDuration,
-          remarks: cleanInstructions || '—',
-        },
-      ];
+      const rxItems = validRows.map((row) => ({
+        medication: row.medication,
+        dosage: row.dosageFrequency,
+        frequency: row.dosageFrequency,
+        route: row.route,
+        duration: row.duration,
+        remarks: row.remarks || '—',
+      }));
 
       const res = await fetch(`${API}/records`, {
         method: 'POST',
@@ -396,10 +432,7 @@ export default function DoctorPatientChart() {
       setDiagnosis('');
       setSymptoms('');
       setWeightKg('');
-      setMedication('');
-      setDosageFrequency('');
-      setRoute('Oral');
-      setDuration('');
+      setRxRows([createEmptyRxRow()]);
       setAdditionalInstructions('');
       setMessage({
         type: 'success',
@@ -768,9 +801,9 @@ export default function DoctorPatientChart() {
           </div>
         )}
 
-        {/* 3. MANUAL PRESCRIPTION (Structured fields + optional Additional Instructions) */}
+        {/* 3. MANUAL PRESCRIPTION (Structured multi-row fields + optional Additional Instructions) */}
         {section === 'prescription' && (
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4 max-w-3xl">
+          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4 max-w-4xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-[#0F2342]">
@@ -835,59 +868,111 @@ export default function DoctorPatientChart() {
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Medication &amp; Strength
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-[#0F2342]">
+                    Medications ({rxRows.length})
                   </label>
-                  <input
-                    type="text"
-                    required
-                    value={medication}
-                    onChange={(e) => setMedication(e.target.value)}
-                    placeholder="e.g., Dolo 650mg"
-                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
-                  />
+                  <button
+                    type="button"
+                    onClick={addRxRow}
+                    className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                  >
+                    + Add Medicine Row
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Dosage Frequency
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={dosageFrequency}
-                    onChange={(e) => setDosageFrequency(e.target.value)}
-                    placeholder="e.g., 1 tablet twice daily"
-                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Route
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={route}
-                    onChange={(e) => setRoute(e.target.value)}
-                    placeholder="e.g., Oral, IV, Topical"
-                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Duration
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
-                    placeholder="e.g., 5 days"
-                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
-                  />
-                </div>
+
+                {rxRows.map((row, index) => (
+                  <div
+                    key={index}
+                    className="p-4 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB] space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#0F2342]">
+                        Medicine #{index + 1}
+                      </span>
+                      {rxRows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeRxRow(index)}
+                          className="text-xs text-[#B91C3C] hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                          Medication &amp; Strength
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={row.medication}
+                          onChange={(e) => updateRxRow(index, 'medication', e.target.value)}
+                          placeholder="e.g., Dolo 650mg"
+                          className="w-full px-3 py-2 rounded-[8px] border border-[#E5E7EB] bg-white text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                          Dosage Frequency
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={row.dosageFrequency}
+                          onChange={(e) =>
+                            updateRxRow(index, 'dosageFrequency', e.target.value)
+                          }
+                          placeholder="e.g., 1 tablet twice daily"
+                          className="w-full px-3 py-2 rounded-[8px] border border-[#E5E7EB] bg-white text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                          Route
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={row.route}
+                          onChange={(e) => updateRxRow(index, 'route', e.target.value)}
+                          placeholder="e.g., Oral, IV, Topical"
+                          className="w-full px-3 py-2 rounded-[8px] border border-[#E5E7EB] bg-white text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                          Duration
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={row.duration}
+                          onChange={(e) => updateRxRow(index, 'duration', e.target.value)}
+                          placeholder="e.g., 5 days"
+                          className="w-full px-3 py-2 rounded-[8px] border border-[#E5E7EB] bg-white text-sm"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                        Remarks <span className="text-[#64748B] font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={row.remarks}
+                        onChange={(e) => updateRxRow(index, 'remarks', e.target.value)}
+                        placeholder="e.g., After meals"
+                        className="w-full px-3 py-2 rounded-[8px] border border-[#E5E7EB] bg-white text-sm"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div>
@@ -963,6 +1048,12 @@ export default function DoctorPatientChart() {
                   <strong className="text-[#0F2342]">Diagnosis:</strong>{' '}
                   {viewerPayload.diagnosis}
                 </p>
+                {viewerPayload.address && viewerPayload.address !== '—' && (
+                  <p>
+                    <strong className="text-[#0F2342]">Address:</strong>{' '}
+                    {viewerPayload.address}
+                  </p>
+                )}
                 {viewerPayload.symptoms && (
                   <p>
                     <strong className="text-[#0F2342]">Symptoms / Vitals:</strong>{' '}

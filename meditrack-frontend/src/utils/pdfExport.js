@@ -58,7 +58,7 @@ const parsePrescriptionRows = (record = {}) => {
   if (structuredList.length > 0) {
     return structuredList.map((item, idx) => ({
       sno: idx + 1,
-      medicine: item.medication || item.medicine || 'Medication',
+      medicine: item.medication || item.medicine || item.name || 'Medication',
       dosage: item.dosage || item.frequency || '—',
       route: item.route || '—',
       duration: item.duration || '—',
@@ -268,65 +268,78 @@ async function downloadPrescriptionPdfDirect(options = {}) {
 
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
-  let y = 36;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 36;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 32;
 
+  // Top accent bar
   doc.setFillColor(15, 35, 66);
-  doc.rect(36, y, pageWidth - 72, 4, 'F');
-  y += 18;
+  doc.rect(margin, y, contentWidth, 5, 'F');
+  y += 22;
 
+  // Header row
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(16);
   doc.setTextColor(15, 35, 66);
-  doc.text(ctx.formattedDoctor, 36, y);
+  doc.text(ctx.formattedDoctor, margin, y);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
+  doc.setFontSize(9.5);
   doc.setTextColor(185, 28, 60);
-  doc.text(`PRESCRIPTION REPORT · ${ctx.reportId}`, pageWidth - 36, y, {
+  doc.text(`PRESCRIPTION REPORT · ${ctx.reportId}`, pageWidth - margin, y, {
     align: 'right',
   });
 
-  y += 14;
+  y += 15;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.2);
   doc.setTextColor(71, 85, 105);
   const docSubtitle = doc.splitTextToSize(
-    `${ctx.specialty} | License: ${ctx.licenseId} | ${ctx.hospitalName} — ${ctx.hospitalAddress}`,
-    pageWidth - 72
+    `${ctx.specialty}  |  License: ${ctx.licenseId}  |  ${ctx.hospitalName} — ${ctx.hospitalAddress}`,
+    contentWidth
   );
-  doc.text(docSubtitle, 36, y);
-  y += docSubtitle.length * 12 + 2;
+  doc.text(docSubtitle, margin, y);
+  y += docSubtitle.length * 12 + 4;
 
   doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
   doc.text(
     `Prescribed: ${ctx.prescribedMeta.date} ${ctx.prescribedMeta.time}`,
-    36,
+    margin,
     y
   );
   doc.text(
     `Exported: ${ctx.generatedMeta.date} ${ctx.generatedMeta.time}`,
-    pageWidth - 36,
+    pageWidth - margin,
     y,
     { align: 'right' }
   );
 
-  y += 16;
+  // Patient info card
+  y += 14;
+  const addressLines = doc.splitTextToSize(
+    `Address: ${ctx.patientAddress}`,
+    contentWidth - 220
+  );
+  const cardHeight = Math.max(54, 38 + addressLines.length * 12);
+
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(36, y, pageWidth - 72, 48, 4, 4, 'FD');
+  doc.roundedRect(margin, y, contentWidth, cardHeight, 5, 5, 'FD');
 
+  doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 35, 66);
-  doc.text(`Patient: ${ctx.patientName}`, 46, y + 18);
-  doc.text(`Age: ${ctx.patientAgeLabel}`, 235, y + 18);
-  doc.text(`Gender: ${ctx.patientGender}`, 355, y + 18);
-  doc.text(`Weight: ${ctx.patientWeightLabel}`, 46, y + 36);
-  doc.text(
-    doc.splitTextToSize(`Address: ${ctx.patientAddress}`, pageWidth - 275),
-    235,
-    y + 36
-  );
-  y += 66;
+  doc.text(`Patient: ${ctx.patientName}`, margin + 12, y + 18);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Age: ${ctx.patientAgeLabel}`, margin + 215, y + 18);
+  doc.text(`Gender: ${ctx.patientGender}`, margin + 335, y + 18);
+
+  doc.text(`Weight: ${ctx.patientWeightLabel}`, margin + 12, y + 36);
+  doc.text(addressLines, margin + 215, y + 36);
+
+  y += cardHeight + 18;
 
   const list = records.length > 0 ? records : [{}];
 
@@ -340,53 +353,56 @@ async function downloadPrescriptionPdfDirect(options = {}) {
         ? `${rec.weightKg} kg`
         : ctx.patientWeightLabel;
 
-    if (y > 670) {
+    if (y > pageHeight - 180) {
       doc.addPage();
       y = 40;
     }
 
+    // Visit header bar
     doc.setFillColor(238, 242, 246);
-    doc.rect(36, y, pageWidth - 72, 22, 'F');
+    doc.rect(margin, y, contentWidth, 24, 'F');
     doc.setFillColor(185, 28, 60);
-    doc.rect(36, y, 4, 22, 'F');
+    doc.rect(margin, y, 4, 24, 'F');
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 35, 66);
     doc.text(
       `Record #${rec.id || i + 1} · Diagnosis: ${rec.diagnosis || 'Consultation'} · Weight: ${recWeight}`,
-      46,
-      y + 14
+      margin + 12,
+      y + 15
     );
     doc.setFont('helvetica', 'normal');
-    doc.text(`${meta.date} ${meta.time}`, pageWidth - 44, y + 14, {
+    doc.setFontSize(8.8);
+    doc.text(`${meta.date} ${meta.time}`, pageWidth - margin - 10, y + 15, {
       align: 'right',
     });
-    y += 28;
+    y += 34;
 
     doc.setFontSize(8.8);
     doc.setTextColor(71, 85, 105);
-    doc.text(
+    const byLines = doc.splitTextToSize(
       `Prescribed by: ${recDoc.formattedDoctor} (${recDoc.specialty}) · ${recDoc.hospitalName}, ${recDoc.hospitalAddress}`,
-      36,
-      y
+      contentWidth
     );
-    y += 14;
+    doc.text(byLines, margin, y);
+    y += byLines.length * 12 + 4;
 
     if (rec.symptoms) {
-      doc.setFontSize(9.5);
+      doc.setFontSize(9.2);
       doc.setTextColor(51, 65, 85);
       const symLines = doc.splitTextToSize(
         `Symptoms / Vitals: ${rec.symptoms}`,
-        pageWidth - 72
+        contentWidth
       );
-      doc.text(symLines, 36, y);
-      y += symLines.length * 12 + 6;
+      doc.text(symLines, margin, y);
+      y += symLines.length * 12 + 10;
     }
 
     autoTable(doc, {
       startY: y,
-      margin: { left: 36, right: 36 },
+      margin: { left: margin, right: margin },
+      tableWidth: contentWidth,
       head: [
         [
           '#',
@@ -405,27 +421,74 @@ async function downloadPrescriptionPdfDirect(options = {}) {
         r.duration,
         r.remarks,
       ]),
-      styles: { fontSize: 8.5, cellPadding: 5, textColor: [15, 35, 66] },
-      headStyles: { fillColor: [15, 35, 66], textColor: [255, 255, 255] },
+      styles: {
+        fontSize: 8.8,
+        cellPadding: 7,
+        textColor: [15, 35, 66],
+        overflow: 'linebreak',
+        valign: 'top',
+      },
+      headStyles: {
+        fillColor: [15, 35, 66],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { cellWidth: 26, halign: 'center' },
+        1: { cellWidth: 165 },
+        2: { cellWidth: 105 },
+        3: { cellWidth: 62 },
+        4: { cellWidth: 66 },
+        5: { cellWidth: contentWidth - (26 + 165 + 105 + 62 + 66) },
+      },
       theme: 'grid',
     });
 
-    y = (doc.lastAutoTable?.finalY || y) + 8;
+    y = (doc.lastAutoTable?.finalY || y) + 18;
 
-    if (extraInstructions) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(15, 35, 66);
-      doc.text('Additional Instructions:', 36, y);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(51, 65, 85);
-      const instLines = doc.splitTextToSize(extraInstructions, pageWidth - 165);
-      doc.text(instLines, 152, y);
-      y += instLines.length * 12 + 12;
-    } else {
-      y += 10;
+    // Remarks / Additional Instructions card at the end
+    const remarksContent =
+      extraInstructions || 'Follow prescribed schedule and consult if symptoms worsen.';
+    const remarkLines = doc.splitTextToSize(remarksContent, contentWidth - 24);
+    const boxHeight = Math.max(44, 26 + remarkLines.length * 13);
+
+    if (y + boxHeight > pageHeight - 50) {
+      doc.addPage();
+      y = 40;
     }
+
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(margin, y, contentWidth, boxHeight, 4, 4, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.2);
+    doc.setTextColor(15, 35, 66);
+    doc.text('Additional Instructions & Remarks', margin + 12, y + 16);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(51, 65, 85);
+    doc.text(remarkLines, margin + 12, y + 32);
+
+    y += boxHeight + 18;
   });
+
+  // Footer
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    'Verified Electronic Report · MediTrack Care Portal',
+    margin,
+    pageHeight - 24
+  );
+  doc.text(
+    'Page 1',
+    pageWidth - margin,
+    pageHeight - 24,
+    { align: 'right' }
+  );
 
   const safeSlug = String(ctx.patientName || 'patient')
     .toLowerCase()
