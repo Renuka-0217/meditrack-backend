@@ -103,6 +103,8 @@ export default function DoctorDashboard() {
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [authorizedList, setAuthorizedList] = useState([]);
   const [doctorAppointments, setDoctorAppointments] = useState([]);
+  const [pendingSearch, setPendingSearch] = useState('');
+  const [acceptedSearch, setAcceptedSearch] = useState('');
   const [queueSearch, setQueueSearch] = useState('');
   const [activeTab, setActiveTab] = useState('queue');
   const [patientCode, setPatientCode] = useState('');
@@ -341,7 +343,7 @@ export default function DoctorDashboard() {
 
       setMessage({
         type: 'success',
-        text: `Appointment APT-${appointmentId} approved. Patient chart is ready for updates.`,
+        text: `Appointment APT-${appointmentId} accepted and moved to Accepted Patients.`,
       });
       await fetchDoctorAppointments();
       if (code) {
@@ -422,10 +424,35 @@ export default function DoctorDashboard() {
     true
   );
 
-  const pendingAppointmentsCount = doctorAppointments.filter(
+  const pendingAppointments = doctorAppointments.filter(
     (apt) => (apt.status || 'PENDING').toUpperCase() === 'PENDING'
-  ).length;
-  const totalQueueCount = authorizedList.length + doctorAppointments.length;
+  );
+  const acceptedAppointments = doctorAppointments.filter((apt) => {
+    const s = (apt.status || 'PENDING').toUpperCase();
+    return s === 'APPROVED' || s === 'CONFIRMED' || s === 'ACCEPTED';
+  });
+
+  const normalizedPendingSearch = pendingSearch.trim().toLowerCase();
+  const filteredPendingAppointments = pendingAppointments.filter((apt) => {
+    if (!normalizedPendingSearch) return true;
+    const pat = apt.patient || {};
+    const patName = String(
+      pat.user?.fullName || pat.fullName || apt.patientName || ''
+    ).toLowerCase();
+    return patName.includes(normalizedPendingSearch);
+  });
+
+  const normalizedAcceptedSearch = acceptedSearch.trim().toLowerCase();
+  const filteredAcceptedAppointments = acceptedAppointments.filter((apt) => {
+    if (!normalizedAcceptedSearch) return true;
+    const pat = apt.patient || {};
+    const patName = String(
+      pat.user?.fullName || pat.fullName || apt.patientName || ''
+    ).toLowerCase();
+    return patName.includes(normalizedAcceptedSearch);
+  });
+
+  const totalQueueCount = pendingAppointments.length + acceptedAppointments.length;
 
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const filteredQueueList = authorizedList.filter((item) => {
@@ -580,19 +607,19 @@ export default function DoctorDashboard() {
               Pending Requests
             </p>
             <p className="text-2xl font-semibold text-[#0F2342] mt-1">
-              {pendingAppointmentsCount}
+              {pendingAppointments.length}
             </p>
             <p className="text-xs text-[#64748B] mt-1">Awaiting clinician review</p>
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
-              Direct Chart Access
+              Accepted Patients
             </p>
             <p className="text-2xl font-semibold text-[#0F2342] mt-1">
-              Enabled
+              {acceptedAppointments.length}
             </p>
-            <p className="text-xs text-[#64748B] mt-1">Verified physician lookup</p>
+            <p className="text-xs text-[#64748B] mt-1">Approved for consultation</p>
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm flex items-center gap-3">
@@ -638,35 +665,70 @@ export default function DoctorDashboard() {
         </div>
 
         {activeTab === 'queue' && (
-          <section className="space-y-4">
-            {doctorAppointments.length > 0 && (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
+          <section className="space-y-6">
+            {/* PENDING REQUESTS SECTION */}
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
                   <h3 className="text-sm font-semibold text-[#0F2342]">
-                    Booked Appointment Requests ({doctorAppointments.length})
+                    Pending Requests ({filteredPendingAppointments.length})
                   </h3>
-                  <span className="text-[11px] font-semibold text-[#B91C3C] bg-[#FDECE8] px-2.5 py-0.5 rounded-full">
-                    Appointments Queue
-                  </span>
+                  <p className="text-xs text-[#64748B]">
+                    Accepting a request moves it to the Accepted Patients section.
+                  </p>
                 </div>
 
+                <div className="relative min-w-[220px] sm:min-w-[250px]">
+                  <input
+                    type="text"
+                    value={pendingSearch}
+                    onChange={(e) => setPendingSearch(e.target.value)}
+                    placeholder="Search pending by patient name..."
+                    aria-label="Search pending requests by patient name"
+                    className="w-full pl-3.5 pr-8 py-1.5 rounded-[8px] text-[13px] bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
+                  />
+                  {pendingSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingSearch('')}
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#64748B] hover:text-[#0F2342] cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {loading ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  Loading pending requests...
+                </p>
+              ) : pendingAppointments.length === 0 ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  No pending appointment requests right now.
+                </p>
+              ) : filteredPendingAppointments.length === 0 ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  No pending requests matched &ldquo;{pendingSearch}&rdquo;.
+                </p>
+              ) : (
                 <div className="grid md:grid-cols-2 gap-3">
-                  {doctorAppointments.map((apt) => {
+                  {filteredPendingAppointments.map((apt) => {
                     const pat = apt.patient || {};
                     const patName =
                       pat.user?.fullName || pat.fullName || apt.patientName || 'Patient';
                     const patCode = pat.patientCode || apt.patientCode || '';
-                    const isPending = (apt.status || 'PENDING').toUpperCase() === 'PENDING';
 
                     return (
                       <div
                         key={apt.id}
-                        className="border border-[#E5E7EB] rounded-[10px] p-3.5 bg-[#FBF6F0] flex flex-col justify-between gap-3"
+                        className="border border-amber-200 rounded-[10px] p-3.5 bg-[#FBF6F0] flex flex-col justify-between gap-3"
                       >
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-[#B91C3C]">APT-{apt.id}</span>
                           <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                            {apt.status || 'PENDING'}
+                            PENDING
                           </span>
                         </div>
                         <div>
@@ -677,15 +739,13 @@ export default function DoctorDashboard() {
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          {isPending && (
-                            <button
-                              type="button"
-                              onClick={() => handleAcceptAppointment(apt.id, patCode)}
-                              className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
-                            >
-                              Accept &amp; Open Chart
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptAppointment(apt.id, patCode)}
+                            className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                          >
+                            Accept &amp; Open Chart
+                          </button>
                           {patCode && (
                             <button
                               type="button"
@@ -704,8 +764,102 @@ export default function DoctorDashboard() {
                     );
                   })}
                 </div>
+              )}
+            </div>
+
+            {/* ACCEPTED / PATIENTS SECTION */}
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#0F2342]">
+                    Accepted Patients ({filteredAcceptedAppointments.length})
+                  </h3>
+                  <p className="text-xs text-[#64748B]">
+                    All appointment requests you have accepted.
+                  </p>
+                </div>
+
+                <div className="relative min-w-[220px] sm:min-w-[250px]">
+                  <input
+                    type="text"
+                    value={acceptedSearch}
+                    onChange={(e) => setAcceptedSearch(e.target.value)}
+                    placeholder="Search accepted by patient name..."
+                    aria-label="Search accepted patients by name"
+                    className="w-full pl-3.5 pr-8 py-1.5 rounded-[8px] text-[13px] bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
+                  />
+                  {acceptedSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAcceptedSearch('')}
+                      title="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#64748B] hover:text-[#0F2342] cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
-            )}
+
+              {loading ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  Loading accepted patients...
+                </p>
+              ) : acceptedAppointments.length === 0 ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  No accepted patients yet. Accept a pending request above to add it here.
+                </p>
+              ) : filteredAcceptedAppointments.length === 0 ? (
+                <p className="text-[13px] text-[#64748B] py-4 text-center">
+                  No accepted patients matched &ldquo;{acceptedSearch}&rdquo;.
+                </p>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-3">
+                  {filteredAcceptedAppointments.map((apt) => {
+                    const pat = apt.patient || {};
+                    const patName =
+                      pat.user?.fullName || pat.fullName || apt.patientName || 'Patient';
+                    const patCode = pat.patientCode || apt.patientCode || '';
+
+                    return (
+                      <div
+                        key={apt.id}
+                        className="border border-[#E5E7EB] rounded-[10px] p-3.5 bg-[#FFFFFF] flex flex-col justify-between gap-3"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#B91C3C]">APT-{apt.id}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FDECE8] text-[#B91C3C]">
+                            ACCEPTED
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-[#0F2342]">{patName}</p>
+                          <p className="text-xs text-[#475569]">
+                            {apt.appointmentDate} · {apt.timeSlot || 'OPD'} ·{' '}
+                            {apt.reason || 'Consultation'}
+                          </p>
+                        </div>
+                        {patCode && (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPatientCode(patCode);
+                                setActiveTab('lookup');
+                                openPatientChart(patCode, false);
+                              }}
+                              className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                            >
+                              Open Chart ({patCode}) →
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             {authorizedList.length > 0 && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-5 py-3.5 shadow-sm">
@@ -741,80 +895,61 @@ export default function DoctorDashboard() {
               </div>
             )}
 
-            {loading ? (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-[13px] text-[#64748B]">
-                Loading patient requests and queue...
-              </div>
-            ) : doctorAppointments.length === 0 && authorizedList.length === 0 ? (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center space-y-3">
-                <p className="text-[13px] text-[#64748B]">
-                  No incoming appointment requests yet. You can still open any chart directly by Health ID.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('lookup')}
-                  className="px-4 py-2 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
-                >
-                  Open Direct Patient ID Lookup →
-                </button>
-              </div>
-            ) : (
-              filteredQueueList.length > 0 && (
-                <div className="grid md:grid-cols-2 gap-5">
-                  {filteredQueueList.map((item) => {
-                    const pat = item.patient || {};
-                    const code = pat.patientCode || '';
-                    const name = pat.user?.fullName || pat.fullName || 'Patient';
-                    const ageText = formatAgeLabel(pat.dateOfBirth || pat.dob);
-                    const cityText = extractCity(pat);
-                    const avatar = getAvatarByGender(pat.gender, pat.avatarUrl, false);
+            {filteredQueueList.length > 0 && (
+              <div className="grid md:grid-cols-2 gap-5">
+                {filteredQueueList.map((item) => {
+                  const pat = item.patient || {};
+                  const code = pat.patientCode || '';
+                  const name = pat.user?.fullName || pat.fullName || 'Patient';
+                  const ageText = formatAgeLabel(pat.dateOfBirth || pat.dob);
+                  const cityText = extractCity(pat);
+                  const avatar = getAvatarByGender(pat.gender, pat.avatarUrl, false);
 
-                    return (
-                      <div
-                        key={item.id}
-                        className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#B91C3C]/50 rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4 transition-colors"
-                      >
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-[#B91C3C]">{code}</span>
-                            <span className="px-2.5 py-0.5 rounded-full font-semibold bg-[#FDECE8] text-[#B91C3C]">
-                              DIRECT ACCESS
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-3">
-                            <img
-                              src={avatar}
-                              alt={name}
-                              className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-                            />
-                            <div>
-                              <h3 className="text-base font-semibold text-[#0F2342]">{name}</h3>
-                              <p className="text-xs text-[#64748B]">
-                                Age: {ageText} · City: {cityText} · ID: {code || 'N/A'}
-                              </p>
-                            </div>
-                          </div>
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#B91C3C]/50 rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4 transition-colors"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-[#B91C3C]">{code}</span>
+                          <span className="px-2.5 py-0.5 rounded-full font-semibold bg-[#FDECE8] text-[#B91C3C]">
+                            DIRECT ACCESS
+                          </span>
                         </div>
 
-                        <div className="flex items-center gap-2 pt-3 border-t border-[#E5E7EB]">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPatientCode(code);
-                              setActiveTab('lookup');
-                              openPatientChart(code, false);
-                            }}
-                            className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
-                          >
-                            Open Patient Chart →
-                          </button>
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={avatar}
+                            alt={name}
+                            className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+                          />
+                          <div>
+                            <h3 className="text-base font-semibold text-[#0F2342]">{name}</h3>
+                            <p className="text-xs text-[#64748B]">
+                              Age: {ageText} · City: {cityText} · ID: {code || 'N/A'}
+                            </p>
+                          </div>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )
+
+                      <div className="flex items-center gap-2 pt-3 border-t border-[#E5E7EB]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPatientCode(code);
+                            setActiveTab('lookup');
+                            openPatientChart(code, false);
+                          }}
+                          className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                        >
+                          Open Patient Chart →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         )}
