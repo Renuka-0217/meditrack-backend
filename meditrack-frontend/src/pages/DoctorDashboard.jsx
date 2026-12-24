@@ -6,6 +6,8 @@ import { exportRecordsToPdf } from '../utils/pdfExport';
 import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 
 const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
+const APPOINTMENTS_API =
+  'https://meditrack-backend-fee1.onrender.com/api/appointments/doctor';
 
 const DEFAULT_PATIENT_AVATARS = {
   male: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
@@ -98,6 +100,7 @@ export default function DoctorDashboard() {
 
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [authorizedList, setAuthorizedList] = useState([]);
+  const [doctorAppointments, setDoctorAppointments] = useState([]);
   const [queueSearch, setQueueSearch] = useState('');
   const [activeTab, setActiveTab] = useState('queue');
   const [patientCode, setPatientCode] = useState('');
@@ -158,6 +161,21 @@ export default function DoctorDashboard() {
       },
     };
   };
+
+  const fetchDoctorAppointments = useCallback(async () => {
+    const { token: currentToken } = getAuthHeaders();
+    if (!currentToken) return;
+
+    try {
+      const res = await fetch(APPOINTMENTS_API, {
+        headers: { Authorization: `Bearer ${currentToken}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => []);
+      setDoctorAppointments(Array.isArray(data) ? data : []);
+    } catch {
+    }
+  }, []);
 
   const fetchDoctorDashboard = useCallback(async () => {
     const { token: currentToken, headers } = getAuthHeaders();
@@ -238,7 +256,8 @@ export default function DoctorDashboard() {
 
   useEffect(() => {
     fetchDoctorDashboard();
-  }, [fetchDoctorDashboard]);
+    fetchDoctorAppointments();
+  }, [fetchDoctorDashboard, fetchDoctorAppointments]);
 
   useEffect(() => {
     const onProfileUpdated = (event) => {
@@ -256,10 +275,11 @@ export default function DoctorDashboard() {
         setDoctorAvatarUrl(detail.avatarUrl);
       }
       fetchDoctorDashboard();
+      fetchDoctorAppointments();
     };
     window.addEventListener('meditrack:profile-updated', onProfileUpdated);
     return () => window.removeEventListener('meditrack:profile-updated', onProfileUpdated);
-  }, [fetchDoctorDashboard]);
+  }, [fetchDoctorDashboard, fetchDoctorAppointments]);
 
   const openPatientChart = useCallback(
     async (codeToLoad, preserveSavedState = false) => {
@@ -458,6 +478,7 @@ export default function DoctorDashboard() {
     setMessage({ type: '', text: '' });
     setActiveTab('queue');
     fetchDoctorDashboard();
+    fetchDoctorAppointments();
   };
 
   const rawDoctorName =
@@ -578,7 +599,7 @@ export default function DoctorDashboard() {
       id: 'queue',
       label: 'Patient Queue',
       icon: '◈',
-      badge: authorizedList.length,
+      badge: authorizedList.length + doctorAppointments.length,
     },
     {
       id: 'lookup',
@@ -678,7 +699,7 @@ export default function DoctorDashboard() {
                 : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
             }`}
           >
-            Patient Requests &amp; Queue ({authorizedList.length})
+            Patient Requests &amp; Queue ({authorizedList.length + doctorAppointments.length})
           </button>
           <button
             type="button"
@@ -695,6 +716,59 @@ export default function DoctorDashboard() {
 
         {activeTab === 'queue' && (
           <section className="space-y-4">
+            {doctorAppointments.length > 0 && (
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-[#0F2342]">
+                    Booked Appointment Requests ({doctorAppointments.length})
+                  </h3>
+                  <span className="text-[11px] font-semibold text-[#B91C3C] bg-[#FDECE8] px-2.5 py-0.5 rounded-full">
+                    From Appointments API
+                  </span>
+                </div>
+
+                <div className="grid md:grid-cols-2 gap-3">
+                  {doctorAppointments.map((apt) => {
+                    const pat = apt.patient || {};
+                    const patName = pat.user?.fullName || pat.fullName || apt.patientName || 'Patient';
+                    const patCode = pat.patientCode || apt.patientCode || '';
+                    return (
+                      <div
+                        key={apt.id}
+                        className="border border-[#E5E7EB] rounded-[10px] p-3.5 bg-[#FBF6F0] flex flex-col justify-between gap-2"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-[#B91C3C]">APT-{apt.id}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            {apt.status || 'PENDING'}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-[#0F2342]">{patName}</p>
+                          <p className="text-xs text-[#475569]">
+                            {apt.appointmentDate} · {apt.timeSlot || 'OPD'} · {apt.reason || 'Consultation'}
+                          </p>
+                        </div>
+                        {patCode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPatientCode(patCode);
+                              setActiveTab('lookup');
+                              openPatientChart(patCode, false);
+                            }}
+                            className="self-start text-xs font-semibold text-[#0F2342] hover:text-[#B91C3C] underline cursor-pointer"
+                          >
+                            Open Chart ({patCode}) →
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {authorizedList.length > 0 && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-5 py-3.5 shadow-sm">
                 <div>
@@ -987,7 +1061,6 @@ export default function DoctorDashboard() {
                           The updated entry now appears in the patient&apos;s visit history.
                         </p>
                       </div>
-
                       <div className="flex flex-col sm:flex-row gap-2.5">
                         <button
                           type="button"
