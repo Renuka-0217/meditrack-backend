@@ -30,6 +30,9 @@ public class Patient {
     @Column(columnDefinition = "TEXT")
     private String chronicConditions;
 
+    @Column(columnDefinition = "TEXT")
+    private String criticalNote;
+
     public Patient() {
     }
 
@@ -111,5 +114,13 @@ public class Patient {
 
     public void setChronicConditions(String chronicConditions) {
         this.chronicConditions = chronicConditions;
+    }
+
+    public String getCriticalNote() {
+        return criticalNote;
+    }
+
+    public void setCriticalNote(String criticalNote) {
+        this.criticalNote = criticalNote;
     }
 }

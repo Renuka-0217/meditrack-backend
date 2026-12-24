@@ -38,6 +38,7 @@ const matchesSummaryFilter = (record, filterMode, customDate, query) => {
       record.diagnosis,
       record.symptoms,
       record.prescription,
+      record.additionalInstructions,
       record.doctor?.user?.fullName,
     ]
       .filter(Boolean)
@@ -98,18 +99,26 @@ export default function DoctorPatientChart() {
   const [loading, setLoading] = useState(true);
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingEmergency, setSavingEmergency] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
+  // 1. Summary filters (read-only & searchable)
   const [summaryFilter, setSummaryFilter] = useState('ALL');
   const [summaryDate, setSummaryDate] = useState(() =>
     getLocalDateKey(new Date())
   );
   const [summarySearch, setSummarySearch] = useState('');
 
+  // 2. Emergency Profile editable fields (only Allergies & Critical Note)
+  const [allergies, setAllergies] = useState('');
+  const [criticalNote, setCriticalNote] = useState('');
+
+  // 3. Manual Prescription fields
   const [diagnosis, setDiagnosis] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [weightKg, setWeightKg] = useState('');
   const [prescription, setPrescription] = useState('');
+  const [additionalInstructions, setAdditionalInstructions] = useState('');
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token');
@@ -139,6 +148,8 @@ export default function DoctorPatientChart() {
       if (searchRes.ok) {
         const summary = await searchRes.json().catch(() => ({}));
         setPatientData(summary);
+        setAllergies(summary?.allergies || '');
+        setCriticalNote(summary?.criticalNote || '');
       }
 
       const recRes = await fetch(
@@ -147,7 +158,14 @@ export default function DoctorPatientChart() {
       );
       if (recRes.ok) {
         const recData = await recRes.json().catch(() => ({}));
-        setPatientRecords(Array.isArray(recData.records) ? recData.records : []);
+        const recs = Array.isArray(recData.records) ? recData.records : [];
+        setPatientRecords(recs);
+        setCriticalNote((prev) =>
+          prev ||
+          (recs[0]?.diagnosis
+            ? `${recs[0].diagnosis}${recs[0].prescription ? ` — ${recs[0].prescription}` : ''}`
+            : '')
+        );
       } else {
         setPatientRecords([]);
       }
@@ -209,6 +227,46 @@ export default function DoctorPatientChart() {
     }
   };
 
+  const handleSaveEmergencyProfile = async (e) => {
+    e.preventDefault();
+    const { token, headers } = getAuthHeaders();
+    if (!token || !cleanCode) return;
+
+    setSavingEmergency(true);
+    setMessage({ type: '', text: '' });
+    try {
+      const res = await fetch(
+        `${API}/patients/${encodeURIComponent(cleanCode)}/emergency`,
+        {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            allergies: allergies.trim(),
+            criticalNote: criticalNote.trim(),
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to update emergency profile.');
+      }
+
+      setPatientData((prev) => ({
+        ...(prev || {}),
+        allergies: allergies.trim(),
+        criticalNote: criticalNote.trim(),
+      }));
+      setMessage({
+        type: 'success',
+        text: 'Emergency profile (Allergies & Critical Note) updated.',
+      });
+    } catch (err) {
+      setMessage({ type: 'error', text: err.message });
+    } finally {
+      setSavingEmergency(false);
+    }
+  };
+
   const handleSavePrescription = async (e) => {
     e.preventDefault();
     const { token, headers } = getAuthHeaders();
@@ -217,15 +275,19 @@ export default function DoctorPatientChart() {
     setSaving(true);
     setMessage({ type: '', text: '' });
     try {
+      const combinedPrescription = additionalInstructions.trim()
+        ? `${prescription.trim()}\nAdditional Instructions: ${additionalInstructions.trim()}`
+        : prescription.trim();
+
       const res = await fetch(`${API}/records`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           patientCode: cleanCode,
-          diagnosis,
-          symptoms,
+          diagnosis: diagnosis.trim(),
+          symptoms: symptoms.trim(),
           weightKg: weightKg ? Number(weightKg) : null,
-          prescription,
+          prescription: combinedPrescription,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -237,6 +299,7 @@ export default function DoctorPatientChart() {
       setSymptoms('');
       setWeightKg('');
       setPrescription('');
+      setAdditionalInstructions('');
       setMessage({
         type: 'success',
         text: 'Clinical note and prescription saved to patient records.',
@@ -353,6 +416,7 @@ export default function DoctorPatientChart() {
           </div>
         )}
 
+        {/* 1. READ-ONLY, SEARCHABLE PATIENT SUMMARY */}
         {section === 'summary' && (
           <div className="space-y-4">
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -361,7 +425,7 @@ export default function DoctorPatientChart() {
                   Clinical Summary &amp; History ({filteredRecords.length})
                 </h2>
                 <p className="text-xs text-[#64748B]">
-                  Filter past consultations by date, week, month, year, or search notes.
+                  Read-only patient history. Search or filter by date, week, month, or year.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -414,12 +478,19 @@ export default function DoctorPatientChart() {
           </div>
         )}
 
+        {/* 2. EMERGENCY PROFILE (Read-only ID/Blood/Contact; Editable Allergies & Critical Note) */}
         {section === 'emergency' && (
-          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4">
-            <h2 className="text-base font-semibold text-[#0F2342]">
-              Emergency &amp; Critical Profile
-            </h2>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-5">
+            <div>
+              <h2 className="text-base font-semibold text-[#0F2342]">
+                Emergency &amp; Critical Profile
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Health ID, blood group, and emergency contact are read-only. You can update allergies and the critical note below.
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4 text-xs">
               <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
                 <p className="text-[#64748B] font-semibold uppercase">Health ID</p>
                 <p className="text-sm font-semibold text-[#0F2342] mt-1">{cleanCode}</p>
@@ -431,12 +502,6 @@ export default function DoctorPatientChart() {
                 </p>
               </div>
               <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
-                <p className="text-[#64748B] font-semibold uppercase">Allergies</p>
-                <p className="text-sm font-semibold text-[#0F2342] mt-1">
-                  {patientData?.allergies || 'None documented'}
-                </p>
-              </div>
-              <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
                 <p className="text-[#64748B] font-semibold uppercase">Emergency Contact</p>
                 <p className="text-sm font-semibold text-[#0F2342] mt-1">
                   {patientData?.emergencyContact ||
@@ -444,22 +509,45 @@ export default function DoctorPatientChart() {
                     'Not provided'}
                 </p>
               </div>
-              <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB] sm:col-span-2">
-                <p className="text-[#64748B] font-semibold uppercase">
-                  Latest Critical Note
-                </p>
-                <p className="text-sm text-[#0F2342] mt-1">
-                  {patientRecords[0]?.diagnosis
-                    ? `${patientRecords[0].diagnosis} — ${
-                        patientRecords[0].prescription || 'See summary'
-                      }`
-                    : 'No prior clinical events recorded.'}
-                </p>
-              </div>
             </div>
+
+            <form onSubmit={handleSaveEmergencyProfile} className="space-y-4 pt-2 border-t border-[#E5E7EB]">
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Allergies
+                </label>
+                <input
+                  type="text"
+                  value={allergies}
+                  onChange={(e) => setAllergies(e.target.value)}
+                  placeholder="e.g., Penicillin, Sulfa drugs, Peanuts (or None)"
+                  className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Critical Note / Emergency Summary
+                </label>
+                <textarea
+                  rows={3}
+                  value={criticalNote}
+                  onChange={(e) => setCriticalNote(e.target.value)}
+                  placeholder="Enter critical conditions, warnings, or emergency care notes..."
+                  className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingEmergency}
+                className="px-5 py-2.5 rounded-[8px] text-[13px] font-medium bg-[#0F2342] hover:bg-[#1E293B] text-white disabled:opacity-50 cursor-pointer"
+              >
+                {savingEmergency ? 'Updating...' : 'Save Emergency Updates'}
+              </button>
+            </form>
           </div>
         )}
 
+        {/* 3. MANUAL PRESCRIPTION (Prescription required; Additional Instructions separate & optional) */}
         {section === 'prescription' && (
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4 max-w-3xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -526,18 +614,32 @@ export default function DoctorPatientChart() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Prescription &amp; Care Instructions
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  value={prescription}
-                  onChange={(e) => setPrescription(e.target.value)}
-                  placeholder="Medications, dosage, duration, and follow-up instructions..."
-                  className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
-                />
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Prescription
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={prescription}
+                    onChange={(e) => setPrescription(e.target.value)}
+                    placeholder="Medications, dosage, and duration..."
+                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Additional Instructions <span className="text-[#64748B] font-normal">(Optional)</span>
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={additionalInstructions}
+                    onChange={(e) => setAdditionalInstructions(e.target.value)}
+                    placeholder="Rest, diet, follow-up advice (optional)..."
+                    className="w-full px-3.5 py-2.5 rounded-[8px] border border-[#E5E7EB] text-sm"
+                  />
+                </div>
               </div>
 
               <button

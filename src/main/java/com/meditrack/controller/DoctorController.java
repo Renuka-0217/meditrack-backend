@@ -67,6 +67,21 @@ public class DoctorController {
         }
     }
 
+    @PutMapping("/patients/{patientCode}/emergency")
+    public ResponseEntity<?> updateEmergencyProfile(Authentication auth,
+                                                    @PathVariable String patientCode,
+                                                    @RequestBody Map<String, String> body) {
+        try {
+            String allergies = body.get("allergies");
+            String criticalNote = body.get("criticalNote");
+            return ResponseEntity.ok(
+                    doctorService.updateEmergencyProfile(auth.getName(), patientCode, allergies, criticalNote)
+            );
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/records")
     public ResponseEntity<?> addRecord(Authentication auth, @RequestBody MedicalRecordRequest request) {
         try {
