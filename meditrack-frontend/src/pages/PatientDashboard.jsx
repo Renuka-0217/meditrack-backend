@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import api from '../api/axios';
 import Layout from '../components/Layout';
 import PatientIdCard from '../components/PatientIdCard';
-import { exportRecordsToPdf } from '../utils/pdfExport';
+import { exportRecordsToPdf, buildRecordViewerPayload } from '../utils/pdfExport';
 import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 import ReportComparisonModal from '../components/ReportComparisonModal';
 import AiHealthAssistant from '../components/AiHealthAssistant';
@@ -30,6 +30,7 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
 const FALLBACK_DOCTORS = [
   {
     id: 'doc-1',
+    doctorCode: 'MED-DOC-101',
     fullName: 'Ananya Deshmukh',
     specialization: 'Cardiology',
     experienceYears: 9,
@@ -39,6 +40,7 @@ const FALLBACK_DOCTORS = [
   },
   {
     id: 'doc-2',
+    doctorCode: 'MED-DOC-102',
     fullName: 'Rohan Kulkarni',
     specialization: 'General Medicine',
     experienceYears: 7,
@@ -48,6 +50,7 @@ const FALLBACK_DOCTORS = [
   },
   {
     id: 'doc-3',
+    doctorCode: 'MED-DOC-103',
     fullName: 'Meera Joshi',
     specialization: 'Dermatology',
     experienceYears: 6,
@@ -59,6 +62,9 @@ const FALLBACK_DOCTORS = [
 
 const getLocalProfileKey = (code) =>
   `meditrack_patient_profile_${code || localStorage.getItem('email') || 'default'}`;
+
+const getSharedEmergencyKey = (code) =>
+  `meditrack_emergency_${code || localStorage.getItem('email') || 'default'}`;
 
 const getAvatarByGender = (gender, customAvatar, isDoctor = false) => {
   if (customAvatar) return customAvatar;
@@ -126,6 +132,25 @@ const matchesPeriodFilter = (rawValue, filterMode, specificDate) => {
   return true;
 };
 
+const matchesRecordQuery = (record, query) => {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  const haystack = [
+    record.id,
+    record.diagnosis,
+    record.symptoms,
+    record.prescription,
+    record.additionalInstructions,
+    record.doctor?.user?.fullName,
+    record.doctor?.doctorCode,
+    record.doctorName,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(q);
+};
+
 export default function PatientDashboard() {
   const [activeTab, setActiveTab] = useState('BOOK');
   const [doctors, setDoctors] = useState([]);
@@ -157,6 +182,7 @@ export default function PatientDashboard() {
   const [recordCustomDate, setRecordCustomDate] = useState(() =>
     getLocalDateKey(new Date())
   );
+  const [recordSearch, setRecordSearch] = useState('');
 
   const [bloodGroup, setBloodGroup] = useState('');
   const [gender, setGender] = useState(
@@ -178,6 +204,8 @@ export default function PatientDashboard() {
     () => localStorage.getItem('patientAvatarUrl') || ''
   );
   const [allergies, setAllergies] = useState('');
+  const [criticalNote, setCriticalNote] = useState('');
+  const [editingEmergency, setEditingEmergency] = useState(false);
   const [chronicConditions, setChronicConditions] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [address, setAddress] = useState('');
@@ -188,6 +216,7 @@ export default function PatientDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [pdfBusyId, setPdfBusyId] = useState(null);
   const [showCompareModal, setShowCompareModal] = useState(false);
+  const [viewedRecord, setViewedRecord] = useState(null);
 
   const timeSlots = [
     '09:30 AM',
@@ -250,24 +279,34 @@ export default function PatientDashboard() {
     const hydrateLocal = (code) => {
       try {
         const raw = localStorage.getItem(getLocalProfileKey(code));
-        if (!raw) return;
-        const saved = JSON.parse(raw);
-        if (saved.bloodGroup !== undefined) setBloodGroup(saved.bloodGroup);
-        if (saved.gender) {
-          setGender(saved.gender);
-          localStorage.setItem('gender', saved.gender);
+        const sharedRaw = localStorage.getItem(getSharedEmergencyKey(code));
+        const shared = sharedRaw ? JSON.parse(sharedRaw) : null;
+        if (raw) {
+          const saved = JSON.parse(raw);
+          if (saved.bloodGroup !== undefined) setBloodGroup(saved.bloodGroup);
+          if (saved.gender) {
+            setGender(saved.gender);
+            localStorage.setItem('gender', saved.gender);
+          }
+          if (saved.dateOfBirth) {
+            setDateOfBirth(saved.dateOfBirth);
+            localStorage.setItem('dateOfBirth', saved.dateOfBirth);
+          }
+          if (saved.avatarUrl) setPatientAvatarUrl(saved.avatarUrl);
+          if (saved.allergies !== undefined) setAllergies(saved.allergies);
+          if (saved.criticalNote !== undefined) setCriticalNote(saved.criticalNote);
+          if (saved.chronicConditions !== undefined)
+            setChronicConditions(saved.chronicConditions);
+          if (saved.emergencyContact !== undefined)
+            setEmergencyContact(saved.emergencyContact);
+          if (saved.address !== undefined) setAddress(saved.address);
         }
-        if (saved.dateOfBirth) {
-          setDateOfBirth(saved.dateOfBirth);
-          localStorage.setItem('dateOfBirth', saved.dateOfBirth);
+        if (shared) {
+          if (shared.allergies !== undefined) setAllergies(shared.allergies);
+          if (shared.criticalNote !== undefined) setCriticalNote(shared.criticalNote);
+          if (shared.emergencyContact !== undefined)
+            setEmergencyContact(shared.emergencyContact);
         }
-        if (saved.avatarUrl) setPatientAvatarUrl(saved.avatarUrl);
-        if (saved.allergies !== undefined) setAllergies(saved.allergies);
-        if (saved.chronicConditions !== undefined)
-          setChronicConditions(saved.chronicConditions);
-        if (saved.emergencyContact !== undefined)
-          setEmergencyContact(saved.emergencyContact);
-        if (saved.address !== undefined) setAddress(saved.address);
       } catch {
       }
     };
@@ -276,7 +315,26 @@ export default function PatientDashboard() {
       const res = await api.get('/patient/dashboard');
       const p = res.data?.patient;
       if (p) {
-        setPatientProfile(p);
+        const code = p.patientCode || fallbackCode;
+        let shared = null;
+        try {
+          const rawShared = localStorage.getItem(getSharedEmergencyKey(code));
+          shared = rawShared ? JSON.parse(rawShared) : null;
+        } catch {
+          shared = null;
+        }
+
+        const resolvedAllergies = shared?.allergies ?? p.allergies ?? '';
+        const resolvedCriticalNote = shared?.criticalNote ?? p.criticalNote ?? '';
+        const resolvedEmergencyContact =
+          shared?.emergencyContact ?? p.emergencyContact ?? '';
+
+        setPatientProfile({
+          ...p,
+          allergies: resolvedAllergies,
+          criticalNote: resolvedCriticalNote,
+          emergencyContact: resolvedEmergencyContact,
+        });
         setBloodGroup(p.bloodGroup || '');
         if (p.gender) {
           setGender(p.gender);
@@ -291,11 +349,12 @@ export default function PatientDashboard() {
         if (p.avatarUrl) {
           setPatientAvatarUrl(p.avatarUrl);
         }
-        setAllergies(p.allergies || '');
+        setAllergies(resolvedAllergies);
+        setCriticalNote(resolvedCriticalNote);
         setChronicConditions(p.chronicConditions || '');
-        setEmergencyContact(p.emergencyContact || '');
+        setEmergencyContact(resolvedEmergencyContact);
         setAddress(p.address || '');
-        hydrateLocal(p.patientCode || fallbackCode);
+        hydrateLocal(code);
       } else {
         hydrateLocal(fallbackCode);
       }
@@ -379,7 +438,7 @@ export default function PatientDashboard() {
         selectedDoctor.fullName || selectedDoctor.user?.fullName || selectedDoctor.name
       );
       setMessage(
-        `Appointment requested with ${docName} for ${appointmentDate} at ${timeSlot}.`
+        `Visit request submitted to ${docName} for ${appointmentDate} at ${timeSlot}. Physician confirmation is required for this consultation.`
       );
       setReason('');
       setSelectedDoctor(null);
@@ -431,12 +490,17 @@ export default function PatientDashboard() {
     setError('');
 
     const code = patientProfile?.patientCode || 'MED-PAT-10001';
+    const cleanAllergies = (allergies || '').trim();
+    const cleanCriticalNote = (criticalNote || '').trim();
+    const cleanEmergencyContact = (emergencyContact || '').trim();
+
     const payload = {
       bloodGroup,
       gender,
-      allergies,
+      allergies: cleanAllergies,
+      criticalNote: cleanCriticalNote,
       chronicConditions,
-      emergencyContact,
+      emergencyContact: cleanEmergencyContact,
       address,
       avatarUrl: patientAvatarUrl,
     };
@@ -448,8 +512,17 @@ export default function PatientDashboard() {
         getLocalProfileKey(code),
         JSON.stringify({ ...payload, dateOfBirth })
       );
+      localStorage.setItem(
+        getSharedEmergencyKey(code),
+        JSON.stringify({
+          allergies: cleanAllergies,
+          criticalNote: cleanCriticalNote,
+          emergencyContact: cleanEmergencyContact,
+        })
+      );
       setPatientProfile((prev) => ({ ...(prev || {}), ...payload }));
-      setMessage('Profile updated successfully.');
+      setEditingEmergency(false);
+      setMessage('Health and emergency profile updated and synchronized.');
     } catch (err) {
       const errData = err.response?.data;
       setError(
@@ -525,15 +598,18 @@ export default function PatientDashboard() {
             patientProfile?.weight,
           address: chosenRecords[0]?.patientAddressSnapshot || address,
         },
-        doctor: {
-          fullName:
-            chosenRecords[0]?.doctor?.user?.fullName ||
-            chosenRecords[0]?.doctorName ||
-            '',
-          specialization: chosenRecords[0]?.doctor?.specialization || '',
-          licenseNumber: chosenRecords[0]?.doctor?.licenseNumber || '',
-          hospitalAddress: chosenRecords[0]?.doctor?.hospitalAddress || '',
-        },
+        doctor:
+          chosenRecords.length === 1 && chosenRecords[0]?.doctor
+            ? chosenRecords[0].doctor
+            : {
+                fullName:
+                  chosenRecords[0]?.doctor?.user?.fullName ||
+                  chosenRecords[0]?.doctorName ||
+                  '',
+                specialization: chosenRecords[0]?.doctor?.specialization || '',
+                licenseNumber: chosenRecords[0]?.doctor?.licenseNumber || '',
+                hospitalAddress: chosenRecords[0]?.doctor?.hospitalAddress || '',
+              },
       });
       setMessage('Medical record PDF downloaded.');
     } catch (err) {
@@ -555,6 +631,9 @@ export default function PatientDashboard() {
     if (!normalizedDoctorSearch) return true;
 
     const searchableText = [
+      d.id,
+      d.doctorCode,
+      d.licenseNumber,
       d.fullName,
       d.user?.fullName,
       d.name,
@@ -576,12 +655,13 @@ export default function PatientDashboard() {
     )
   );
 
-  const filteredRecords = records.filter((rec) =>
-    matchesPeriodFilter(
-      rec.visitDate || rec.createdAt,
-      recordFilter,
-      recordCustomDate
-    )
+  const filteredRecords = records.filter(
+    (rec) =>
+      matchesPeriodFilter(
+        rec.visitDate || rec.createdAt,
+        recordFilter,
+        recordCustomDate
+      ) && matchesRecordQuery(rec, recordSearch)
   );
 
   const sortedTimelineRecords = [...records].sort((a, b) => {
@@ -605,7 +685,8 @@ export default function PatientDashboard() {
   const healthStatusLabel =
     records.length === 0
       ? 'Baseline'
-      : chronicConditions && chronicConditions.toLowerCase() !== 'none'
+      : (criticalNote && criticalNote.trim() !== '') ||
+        (chronicConditions && chronicConditions.toLowerCase() !== 'none')
       ? 'Monitored'
       : 'Stable';
 
@@ -717,6 +798,27 @@ export default function PatientDashboard() {
     },
     { id: 'PROFILE', label: 'Health Profile', icon: '◉' },
   ];
+
+  const viewerPayload = viewedRecord
+    ? buildRecordViewerPayload({
+        record: viewedRecord,
+        patient: {
+          fullName: patientFullName,
+          gender: gender || patientProfile?.gender,
+          dateOfBirth:
+            dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob,
+          age: calculateAgeFromDob(
+            dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
+          ),
+          weightKg:
+            viewedRecord.weightKg ||
+            patientProfile?.weightKg ||
+            patientProfile?.weight,
+          address: viewedRecord.patientAddressSnapshot || address,
+        },
+        doctor: viewedRecord.doctor || {},
+      })
+    : null;
 
   return (
     <Layout
@@ -948,7 +1050,7 @@ export default function PatientDashboard() {
                 }
                 className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white text-left transition cursor-pointer disabled:opacity-40"
               >
-                {pdfBusyId === 'QUICK' ? 'Exporting...' : 'Download PDF'}
+                {pdfBusyId === 'QUICK' ? 'Exporting...' : 'Download All PDF'}
               </button>
             </div>
           </div>
@@ -1038,13 +1140,13 @@ export default function PatientDashboard() {
               </h2>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[190px] sm:min-w-[220px]">
+                <div className="relative min-w-[210px] sm:min-w-[250px]">
                   <input
                     type="text"
                     value={doctorSearch}
                     onChange={(e) => setDoctorSearch(e.target.value)}
-                    placeholder="Search doctor name..."
-                    aria-label="Search doctor name"
+                    placeholder="Search doctor name or ID..."
+                    aria-label="Search doctor name or ID"
                     className="w-full pl-3 pr-7 py-1.5 rounded-[8px] text-xs bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
                   />
                   {doctorSearch && (
@@ -1121,6 +1223,11 @@ export default function PatientDashboard() {
                           <p className="text-xs text-[#64748B] mt-0.5">
                             {doc.experienceYears || 3}+ years · {doc.hospitalName || 'OPD Clinic'}
                           </p>
+                          {(doc.doctorCode || doc.licenseNumber) && (
+                            <p className="text-[11px] text-[#475569] mt-0.5">
+                              ID: {doc.doctorCode || doc.licenseNumber}
+                            </p>
+                          )}
                         </div>
                         <img
                           src={getDoctorAvatar(doc)}
@@ -1142,7 +1249,7 @@ export default function PatientDashboard() {
                               : 'bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#B91C3C] hover:text-white'
                           }`}
                         >
-                          {isSelected ? 'Selected' : 'Select Slot'}
+                          {isSelected ? 'Selected' : 'Request Slot'}
                         </button>
                       </div>
                     </div>
@@ -1157,13 +1264,13 @@ export default function PatientDashboard() {
               Schedule Consultation
             </h2>
             <p className="text-xs text-[#64748B] mt-1 mb-5">
-              Select a physician from the directory to confirm your visit slot.
+              Each visit requires a new slot request and physician confirmation.
             </p>
 
             {!selectedDoctor ? (
               <div className="border border-dashed border-[#CBD5E1] rounded-[10px] p-6 text-center text-xs text-[#64748B] bg-[#FBF6F0] space-y-2">
                 <p>
-                  Click <span className="font-semibold text-[#0F2342]">Select Slot</span> on any doctor card to start booking.
+                  Click <span className="font-semibold text-[#0F2342]">Request Slot</span> on any doctor card to start booking.
                 </p>
                 {doctors.length > 0 && (
                   <button
@@ -1242,6 +1349,10 @@ export default function PatientDashboard() {
                   />
                 </div>
 
+                <p className="text-[11px] text-[#64748B]">
+                  Awaiting physician confirmation is required for every visit slot.
+                </p>
+
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
@@ -1255,7 +1366,7 @@ export default function PatientDashboard() {
                     disabled={submitting}
                     className="w-2/3 py-2 text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white rounded-[8px] transition disabled:opacity-50 cursor-pointer"
                   >
-                    {submitting ? 'Booking...' : 'Confirm Appointment'}
+                    {submitting ? 'Requesting...' : 'Request Appointment'}
                   </button>
                 </div>
               </form>
@@ -1409,11 +1520,19 @@ export default function PatientDashboard() {
                 Clinical Visit Notes &amp; Prescriptions ({filteredRecords.length})
               </h2>
               <p className="text-xs text-[#64748B]">
-                Filter records by date or download a prescription PDF copy.
+                Read-only records from all attending physicians. Search, view, or download any record.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="text"
+                value={recordSearch}
+                onChange={(e) => setRecordSearch(e.target.value)}
+                placeholder="Search diagnosis, Rx, doctor..."
+                className="px-3 py-1.5 rounded-[8px] text-xs bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
+              />
+
               {[
                 { id: 'ALL', label: 'All' },
                 { id: 'TODAY', label: 'Today' },
@@ -1461,11 +1580,11 @@ export default function PatientDashboard() {
                 title={
                   filteredRecords.length === 0
                     ? 'No clinical records available yet'
-                    : 'Download prescription & visit PDF'
+                    : 'Download all matching records as PDF'
                 }
                 className="px-4 py-2 rounded-[8px] text-xs font-semibold bg-[#B91C3C] hover:bg-[#991B36] text-white disabled:opacity-45 cursor-pointer"
               >
-                {pdfBusyId === 'RECORDS_ALL' ? 'Exporting...' : 'Download PDF'}
+                {pdfBusyId === 'RECORDS_ALL' ? 'Exporting...' : 'Download All PDF'}
               </button>
             </div>
           </div>
@@ -1482,13 +1601,32 @@ export default function PatientDashboard() {
                   className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3 flex flex-col justify-between"
                 >
                   <div className="space-y-3">
-                    <div className="border-b border-[#E5E7EB] pb-2.5">
-                      <span className="text-[11px] font-semibold text-[#B91C3C]">
-                        REC-{rec.id}
-                      </span>
-                      <h3 className="text-base font-semibold text-[#0F2342]">
-                        {rec.diagnosis || 'Clinical Consultation'}
-                      </h3>
+                    <div className="border-b border-[#E5E7EB] pb-2.5 flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-semibold text-[#B91C3C]">
+                          REC-{rec.id}
+                        </span>
+                        <h3 className="text-base font-semibold text-[#0F2342]">
+                          {rec.diagnosis || 'Clinical Consultation'}
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setViewedRecord(rec)}
+                          className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                        >
+                          View Record
+                        </button>
+                        <button
+                          type="button"
+                          disabled={pdfBusyId === rec.id}
+                          onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
+                          className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
+                        >
+                          {pdfBusyId === rec.id ? 'Exporting...' : 'Download PDF'}
+                        </button>
+                      </div>
                     </div>
 
                     <p className="text-xs text-[#475569]">
@@ -1509,17 +1647,6 @@ export default function PatientDashboard() {
                           : 'Recorded'}
                       </span>
                     </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#E5E7EB]">
-                    <button
-                      type="button"
-                      disabled={pdfBusyId === rec.id}
-                      onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
-                      className="w-full py-2.5 px-4 rounded-[8px] text-sm font-semibold bg-[#B91C3C] hover:bg-[#991B36] text-white transition cursor-pointer disabled:opacity-50"
-                    >
-                      {pdfBusyId === rec.id ? 'Preparing PDF...' : 'Download PDF Report'}
-                    </button>
                   </div>
                 </div>
               ))}
@@ -1555,9 +1682,26 @@ export default function PatientDashboard() {
                       {rec.prescription || rec.symptoms || 'Care note recorded'}
                     </p>
                   </div>
-                  <span className="text-xs font-medium text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-3 py-1 rounded-full self-start sm:self-center">
-                    {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                    <span className="text-xs font-medium text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-3 py-1 rounded-full">
+                      {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewedRecord(rec)}
+                      className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                    >
+                      View Record
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pdfBusyId === rec.id}
+                      onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
+                      className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
+                    >
+                      Download PDF
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -1646,170 +1790,362 @@ export default function PatientDashboard() {
             </div>
           </div>
 
-          <form
-            onSubmit={handleUpdateProfile}
-            className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4"
-          >
-            <h2 className="text-base font-semibold text-[#0F2342]">
-              Update Health Profile
-            </h2>
-            <p className="text-xs text-[#64748B]">
-              Account: {patientEmail} · Age: {patientAgeLabel}
-            </p>
+          <div className="lg:col-span-7 space-y-6">
+            {/* Emergency & Critical Profile (View-first; gated behind Update Emergency Record) */}
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-[#0F2342]">
+                    Emergency &amp; Critical Profile
+                  </h2>
+                  <p className="text-xs text-[#64748B]">
+                    Synchronized with your attending physician. Click Update Emergency Record to overwrite Allergies, Critical Note, or Emergency Contact.
+                  </p>
+                </div>
+                {!editingEmergency && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingEmergency(true)}
+                    className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                  >
+                    Update Emergency Record
+                  </button>
+                )}
+              </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-[#E5E7EB]">
-              <img
-                src={patientCurrentAvatar}
-                alt={patientFullName}
-                className="w-16 h-16 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-              />
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap gap-2">
-                  <label className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer">
-                    Upload Photo
+              <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3.5 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
+                  <p className="text-[#64748B] font-semibold uppercase">Emergency Contact</p>
+                  <p className="text-sm font-semibold text-[#0F2342] mt-1">
+                    {emergencyContact || 'Not provided'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB]">
+                  <p className="text-[#64748B] font-semibold uppercase">Allergies</p>
+                  <p className="text-sm text-[#0F2342] mt-1">
+                    {allergies || 'None recorded'}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB]">
+                  <p className="text-[#64748B] font-semibold uppercase">Critical Note</p>
+                  <p className="text-sm text-[#0F2342] mt-1 whitespace-pre-wrap">
+                    {criticalNote || 'No critical note recorded'}
+                  </p>
+                </div>
+              </div>
+
+              {editingEmergency && (
+                <form
+                  onSubmit={handleUpdateProfile}
+                  className="space-y-3.5 pt-4 border-t border-[#E5E7EB]"
+                >
+                  <div>
+                    <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                      Emergency Contact Number (Patient Access)
+                    </label>
                     <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePatientPhotoUpload}
-                      className="hidden"
+                      type="text"
+                      value={emergencyContact}
+                      onChange={(e) => setEmergencyContact(e.target.value)}
+                      placeholder="e.g., +91 9876543210"
+                      className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
                     />
-                  </label>
-                  {patientAvatarUrl && (
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                      Allergies (Overwrites Previous)
+                    </label>
+                    <input
+                      type="text"
+                      value={allergies}
+                      onChange={(e) => setAllergies(e.target.value)}
+                      placeholder="e.g., Penicillin, Pollen"
+                      className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                      Critical Note / Emergency Summary (Overwrites Previous)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={criticalNote}
+                      onChange={(e) => setCriticalNote(e.target.value)}
+                      placeholder="Enter critical conditions, warnings, or emergency care notes..."
+                      className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-5 py-2.5 rounded-[8px] text-xs font-medium bg-[#0F2342] hover:bg-[#1E293B] text-white transition cursor-pointer disabled:opacity-50"
+                    >
+                      {submitting ? 'Saving...' : 'Save Emergency Updates'}
+                    </button>
                     <button
                       type="button"
-                      onClick={handleResetPatientPhoto}
-                      className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                      onClick={() => setEditingEmergency(false)}
+                      className="px-4 py-2.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] cursor-pointer"
                     >
-                      Use Default Avatar
+                      Cancel
                     </button>
-                  )}
+                  </div>
+                </form>
+              )}
+            </div>
+
+            <form
+              onSubmit={handleUpdateProfile}
+              className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4"
+            >
+              <h2 className="text-base font-semibold text-[#0F2342]">
+                Update Health Profile
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Account: {patientEmail} · Age: {patientAgeLabel}
+              </p>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-[#E5E7EB]">
+                <img
+                  src={patientCurrentAvatar}
+                  alt={patientFullName}
+                  className="w-16 h-16 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+                />
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap gap-2">
+                    <label className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer">
+                      Upload Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePatientPhotoUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {patientAvatarUrl && (
+                      <button
+                        type="button"
+                        onClick={handleResetPatientPhoto}
+                        className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                      >
+                        Use Default Avatar
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#64748B]">
+                    JPG, PNG, or WebP. Leave empty to use your default gender avatar.
+                  </p>
                 </div>
-                <p className="text-[11px] text-[#64748B]">
-                  JPG, PNG, or WebP. Leave empty to use your default gender avatar.
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Date of Birth
+                  </label>
+                  <input
+                    type="date"
+                    value={dateOfBirth}
+                    disabled
+                    className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Age (Calculated from DOB)
+                  </label>
+                  <input
+                    type="text"
+                    value={patientAgeLabel}
+                    disabled
+                    className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
+                  />
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Blood Group
+                  </label>
+                  <select
+                    value={bloodGroup}
+                    onChange={(e) => setBloodGroup(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                  >
+                    <option value="">Select</option>
+                    {BLOOD_GROUPS.map((bg) => (
+                      <option key={bg} value={bg}>
+                        {bg}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                    Gender
+                  </label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                  >
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Chronic Conditions
+                </label>
+                <input
+                  type="text"
+                  value={chronicConditions}
+                  onChange={(e) => setChronicConditions(e.target.value)}
+                  placeholder="e.g., None, Hypertension"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#0F2342] mb-1">
+                  Address
+                </label>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="City, State"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white transition cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? 'Saving...' : 'Save Health Profile'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {viewerPayload && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] max-w-2xl w-full max-h-[88vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#0F2342]">
+                  {viewerPayload.doctorName}
+                </h3>
+                <p className="text-xs text-[#64748B]">
+                  {viewerPayload.specialty} · License: {viewerPayload.licenseId}
+                </p>
+                <p className="text-xs text-[#64748B]">
+                  {viewerPayload.hospitalName} — {viewerPayload.hospitalAddress}
+                </p>
+              </div>
+              <div className="text-right text-xs text-[#475569]">
+                <p className="font-semibold text-[#B91C3C]">{viewerPayload.reportId}</p>
+                <p>
+                  {viewerPayload.visitDate} · {viewerPayload.visitTime}
                 </p>
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs bg-[#F8FAFC] border border-[#E5E7EB] rounded-[8px] p-3">
               <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Date of Birth
-                </label>
-                <input
-                  type="date"
-                  value={dateOfBirth}
-                  disabled
-                  className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
-                />
+                <span className="text-[#64748B] block">Patient</span>
+                <strong className="text-[#0F2342]">{viewerPayload.patientName}</strong>
               </div>
-
               <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Age (Calculated from DOB)
-                </label>
-                <input
-                  type="text"
-                  value={patientAgeLabel}
-                  disabled
-                  className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
-                />
+                <span className="text-[#64748B] block">Age</span>
+                <strong className="text-[#0F2342]">{viewerPayload.patientAge}</strong>
+              </div>
+              <div>
+                <span className="text-[#64748B] block">Gender</span>
+                <strong className="text-[#0F2342]">{viewerPayload.patientGender}</strong>
+              </div>
+              <div>
+                <span className="text-[#64748B] block">Weight</span>
+                <strong className="text-[#0F2342]">{viewerPayload.weight}</strong>
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Blood Group
-                </label>
-                <select
-                  value={bloodGroup}
-                  onChange={(e) => setBloodGroup(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                >
-                  <option value="">Select</option>
-                  {BLOOD_GROUPS.map((bg) => (
-                    <option key={bg} value={bg}>
-                      {bg}
-                    </option>
+            <div className="text-xs space-y-1">
+              <p>
+                <strong className="text-[#0F2342]">Diagnosis:</strong>{' '}
+                {viewerPayload.diagnosis}
+              </p>
+              {viewerPayload.symptoms && (
+                <p>
+                  <strong className="text-[#0F2342]">Symptoms / Vitals:</strong>{' '}
+                  {viewerPayload.symptoms}
+                </p>
+              )}
+            </div>
+
+            <div className="overflow-x-auto border border-[#E5E7EB] rounded-[8px]">
+              <table className="w-full text-xs border-collapse">
+                <thead className="bg-[#0F2342] text-white">
+                  <tr>
+                    <th className="p-2 text-left">#</th>
+                    <th className="p-2 text-left">Medication &amp; Strength</th>
+                    <th className="p-2 text-left">Dosage / Frequency</th>
+                    <th className="p-2 text-left">Route</th>
+                    <th className="p-2 text-left">Duration</th>
+                    <th className="p-2 text-left">Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {viewerPayload.rows.map((r) => (
+                    <tr key={r.sno} className="border-t border-[#E5E7EB]">
+                      <td className="p-2">{r.sno}</td>
+                      <td className="p-2 font-medium text-[#0F2342]">{r.medicine}</td>
+                      <td className="p-2">{r.dosage}</td>
+                      <td className="p-2">{r.route}</td>
+                      <td className="p-2">{r.duration}</td>
+                      <td className="p-2">{r.remarks}</td>
+                    </tr>
                   ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Gender
-                </label>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
+                </tbody>
+              </table>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                Emergency Contact
-              </label>
-              <input
-                type="text"
-                value={emergencyContact}
-                onChange={(e) => setEmergencyContact(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-              />
-            </div>
+            {viewerPayload.additionalInstructions && (
+              <p className="text-xs text-[#334155] bg-[#FBF6F0] border border-[#E5E7EB] rounded-[8px] p-3">
+                <strong className="text-[#0F2342]">Additional Instructions:</strong>{' '}
+                {viewerPayload.additionalInstructions}
+              </p>
+            )}
 
-            <div>
-              <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                Known Allergies
-              </label>
-              <input
-                type="text"
-                value={allergies}
-                onChange={(e) => setAllergies(e.target.value)}
-                placeholder="e.g., Penicillin, Pollen"
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-              />
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
+              <button
+                type="button"
+                onClick={() =>
+                  handleDownloadPdf([viewedRecord.id], viewedRecord.id, [viewedRecord])
+                }
+                className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] cursor-pointer"
+              >
+                Download PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewedRecord(null)}
+                className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] cursor-pointer"
+              >
+                Close
+              </button>
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                Chronic Conditions
-              </label>
-              <input
-                type="text"
-                value={chronicConditions}
-                onChange={(e) => setChronicConditions(e.target.value)}
-                placeholder="e.g., None, Hypertension"
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                Address
-              </label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                placeholder="City, State"
-                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white transition cursor-pointer disabled:opacity-50"
-            >
-              {submitting ? 'Saving...' : 'Save Health Profile'}
-            </button>
-          </form>
+          </div>
         </div>
       )}
 

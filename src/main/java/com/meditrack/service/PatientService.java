@@ -60,8 +60,17 @@ public class PatientService {
         if (updates.containsKey("allergies")) {
             patient.setAllergies(updates.get("allergies"));
         }
+        if (updates.containsKey("criticalNote")) {
+            patient.setCriticalNote(updates.get("criticalNote"));
+        }
         if (updates.containsKey("chronicConditions")) {
             patient.setChronicConditions(updates.get("chronicConditions"));
+        }
+        if (updates.containsKey("bloodGroup")) {
+            patient.setBloodGroup(updates.get("bloodGroup"));
+        }
+        if (updates.containsKey("gender")) {
+            patient.setGender(updates.get("gender"));
         }
         return patientRepository.save(patient);
     }

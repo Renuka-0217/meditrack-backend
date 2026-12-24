@@ -39,8 +39,38 @@ const escapeHtml = (value = '') =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const parsePrescriptionRows = (prescriptionText = '') => {
-  const lines = String(prescriptionText)
+const extractAdditionalInstructions = (record = {}) => {
+  if (record.additionalInstructions && String(record.additionalInstructions).trim()) {
+    return String(record.additionalInstructions).trim();
+  }
+  const text = String(record.prescription || '');
+  const match = text.match(/Additional Instructions:\s*([\s\S]*)$/i);
+  return match ? match[1].trim() : '';
+};
+
+const parsePrescriptionRows = (record = {}) => {
+  const structuredList = Array.isArray(record.rxItems)
+    ? record.rxItems
+    : Array.isArray(record.prescriptionItems)
+    ? record.prescriptionItems
+    : [];
+
+  if (structuredList.length > 0) {
+    return structuredList.map((item, idx) => ({
+      sno: idx + 1,
+      medicine: item.medication || item.medicine || 'Medication',
+      dosage: item.dosage || item.frequency || '—',
+      route: item.route || '—',
+      duration: item.duration || '—',
+      remarks: item.remarks || '—',
+    }));
+  }
+
+  const rawText = String(record.prescription || '')
+    .replace(/\n?Additional Instructions:\s*[\s\S]*$/i, '')
+    .trim();
+
+  const lines = rawText
     .split(/\r?\n|;/)
     .map((line) => line.trim())
     .filter(Boolean);
@@ -50,54 +80,81 @@ const parsePrescriptionRows = (prescriptionText = '') => {
       {
         sno: 1,
         medicine: 'No medication listed',
-        dosage: '-',
-        route: 'Oral',
-        duration: '-',
-        remarks: '-',
+        dosage: '—',
+        route: '—',
+        duration: '—',
+        remarks: '—',
       },
     ];
   }
 
   return lines.map((line, idx) => {
     const parts = line.split('|').map((p) => p.trim());
+    const dosagePart = [parts[1], parts[2]].filter(Boolean).join(' · ');
     return {
       sno: idx + 1,
       medicine: parts[0] || line,
-      dosage: parts[1] || 'As directed',
-      route: parts[2] || 'Oral',
-      duration: parts[3] || '-',
-      remarks: parts[4] || 'Follow physician guidance',
+      dosage: dosagePart || '—',
+      route: parts[3] || '—',
+      duration: parts[4] || '—',
+      remarks: parts[5] || '—',
     };
   });
 };
 
-export function openPrescriptionLetterheadPrint({
-  records = [],
-  patient = {},
-  doctor = {},
-} = {}) {
+const resolveDoctorDetails = (record = {}, doctor = {}, fallbackToStorage = true) => {
+  const recDoc = record.doctor || {};
+  const recDocUser = recDoc.user || {};
+
   const doctorName =
+    recDocUser.fullName ||
+    recDoc.fullName ||
     doctor.fullName ||
-    records[0]?.doctor?.user?.fullName ||
-    localStorage.getItem('fullName') ||
+    (fallbackToStorage ? localStorage.getItem('fullName') : '') ||
     'Attending Physician';
+
   const formattedDoctor = doctorName.toLowerCase().startsWith('dr.')
     ? doctorName
     : `Dr. ${doctorName}`;
+
   const specialty =
-    doctor.specialization ||
-    records[0]?.doctor?.specialization ||
-    'General Medicine';
+    recDoc.specialization || doctor.specialization || 'General Medicine';
+
   const licenseId =
-    doctor.licenseNumber ||
-    records[0]?.doctor?.licenseNumber ||
-    'MED-LIC-XXXX';
+    recDoc.licenseNumber || doctor.licenseNumber || 'MED-LIC-XXXX';
+
+  const hospitalName =
+    recDoc.hospitalName ||
+    doctor.hospitalName ||
+    recDoc.clinicName ||
+    doctor.clinicName ||
+    'MediCare Hospital';
+
   const hospitalAddress =
+    recDoc.hospitalAddress ||
     doctor.hospitalAddress ||
-    records[0]?.doctor?.hospitalAddress ||
-    localStorage.getItem('hospitalAddress') ||
-    localStorage.getItem('pendingHospitalAddress') ||
-    'MediCare Hospital, OPD Wing';
+    (fallbackToStorage
+      ? localStorage.getItem('hospitalAddress') ||
+        localStorage.getItem('pendingHospitalAddress')
+      : '') ||
+    'OPD Wing';
+
+  return {
+    formattedDoctor,
+    specialty,
+    licenseId,
+    hospitalName,
+    hospitalAddress,
+  };
+};
+
+const buildReportContext = ({ records = [], patient = {}, doctor = {} } = {}) => {
+  const isSingleRecord = records.length === 1;
+  const docInfo = resolveDoctorDetails(
+    records[0] || {},
+    doctor,
+    !isSingleRecord
+  );
 
   const patientName =
     patient.fullName ||
@@ -121,12 +178,18 @@ export function openPrescriptionLetterheadPrint({
     records[0]?.patientAddressSnapshot ||
     records[0]?.patient?.address ||
     '—';
-  const patientWeight =
-    patient.weightKg ||
-    patient.weight ||
-    records[0]?.weightKg ||
-    records[0]?.patient?.weightKg ||
+  const rawWeight =
+    patient.weightKg ??
+    patient.weight ??
+    records[0]?.weightKg ??
+    records[0]?.patient?.weightKg ??
     '—';
+  const patientWeightLabel =
+    rawWeight === '—' || rawWeight === ''
+      ? '—'
+      : String(rawWeight).toLowerCase().includes('kg')
+      ? String(rawWeight)
+      : `${rawWeight} kg`;
   const patientGender =
     patient.gender ||
     records[0]?.patient?.gender ||
@@ -141,11 +204,235 @@ export function openPrescriptionLetterheadPrint({
     : generatedMeta;
   const reportId = `MR-${Date.now().toString().slice(-6)}`;
 
+  return {
+    ...docInfo,
+    patientName,
+    patientAgeLabel,
+    patientAddress,
+    patientWeightLabel,
+    patientGender,
+    generatedMeta,
+    prescribedMeta,
+    reportId,
+  };
+};
+
+export function buildRecordViewerPayload({ record = {}, patient = {}, doctor = {} } = {}) {
+  const docInfo = resolveDoctorDetails(record, doctor, false);
+  const ctx = buildReportContext({
+    records: [record],
+    patient,
+    doctor,
+  });
+  const visitMeta = formatDateTime(record.visitDate || record.createdAt || record.date);
+  const recWeight =
+    record.weightKg !== undefined && record.weightKg !== null && record.weightKg !== ''
+      ? `${record.weightKg} kg`
+      : ctx.patientWeightLabel;
+
+  return {
+    reportId: ctx.reportId,
+    doctorName: docInfo.formattedDoctor,
+    specialty: docInfo.specialty,
+    licenseId: docInfo.licenseId,
+    hospitalName: docInfo.hospitalName,
+    hospitalAddress: docInfo.hospitalAddress,
+    patientName: ctx.patientName,
+    patientAge: ctx.patientAgeLabel,
+    patientGender: ctx.patientGender,
+    weight: recWeight,
+    address: ctx.patientAddress,
+    visitDate: visitMeta.date,
+    visitTime: visitMeta.time,
+    diagnosis: record.diagnosis || 'Consultation',
+    symptoms: record.symptoms || '',
+    rows: parsePrescriptionRows(record),
+    additionalInstructions: extractAdditionalInstructions(record),
+  };
+}
+
+async function downloadPrescriptionPdfDirect(options = {}) {
+  const { records = [] } = options;
+  const ctx = buildReportContext(options);
+
+  const [{ jsPDF }, autoTableMod] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
+  const autoTable = autoTableMod.default || autoTableMod;
+
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  let y = 36;
+
+  doc.setFillColor(15, 35, 66);
+  doc.rect(36, y, pageWidth - 72, 4, 'F');
+  y += 18;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15, 35, 66);
+  doc.text(ctx.formattedDoctor, 36, y);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(185, 28, 60);
+  doc.text(`PRESCRIPTION REPORT · ${ctx.reportId}`, pageWidth - 36, y, {
+    align: 'right',
+  });
+
+  y += 14;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    `${ctx.specialty} | License: ${ctx.licenseId} | ${ctx.hospitalName} — ${ctx.hospitalAddress}`,
+    36,
+    y
+  );
+  doc.text(
+    `Prescribed: ${ctx.prescribedMeta.date} ${ctx.prescribedMeta.time} | Exported: ${ctx.generatedMeta.date} ${ctx.generatedMeta.time}`,
+    pageWidth - 36,
+    y,
+    { align: 'right' }
+  );
+
+  y += 16;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(36, y, pageWidth - 72, 48, 4, 4, 'FD');
+
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 35, 66);
+  doc.text(`Patient: ${ctx.patientName}`, 46, y + 18);
+  doc.text(`Age: ${ctx.patientAgeLabel}`, 235, y + 18);
+  doc.text(`Gender: ${ctx.patientGender}`, 355, y + 18);
+  doc.text(`Weight: ${ctx.patientWeightLabel}`, 46, y + 36);
+  doc.text(`Address: ${ctx.patientAddress}`, 235, y + 36);
+  y += 66;
+
+  const list = records.length > 0 ? records : [{}];
+
+  list.forEach((rec, i) => {
+    const meta = formatDateTime(rec.visitDate || rec.createdAt || rec.date);
+    const recDoc = resolveDoctorDetails(rec, options.doctor || {}, false);
+    const rows = parsePrescriptionRows(rec);
+    const extraInstructions = extractAdditionalInstructions(rec);
+    const recWeight =
+      rec.weightKg !== undefined && rec.weightKg !== null && rec.weightKg !== ''
+        ? `${rec.weightKg} kg`
+        : ctx.patientWeightLabel;
+
+    if (y > 670) {
+      doc.addPage();
+      y = 40;
+    }
+
+    doc.setFillColor(238, 242, 246);
+    doc.rect(36, y, pageWidth - 72, 22, 'F');
+    doc.setFillColor(185, 28, 60);
+    doc.rect(36, y, 4, 22, 'F');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 35, 66);
+    doc.text(
+      `Record #${rec.id || i + 1} · Diagnosis: ${rec.diagnosis || 'Consultation'} · Weight: ${recWeight}`,
+      46,
+      y + 14
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${meta.date} ${meta.time}`, pageWidth - 44, y + 14, {
+      align: 'right',
+    });
+    y += 28;
+
+    doc.setFontSize(8.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `Prescribed by: ${recDoc.formattedDoctor} (${recDoc.specialty}) · ${recDoc.hospitalName}, ${recDoc.hospitalAddress}`,
+      36,
+      y
+    );
+    y += 14;
+
+    if (rec.symptoms) {
+      doc.setFontSize(9.5);
+      doc.setTextColor(51, 65, 85);
+      const symLines = doc.splitTextToSize(
+        `Symptoms / Vitals: ${rec.symptoms}`,
+        pageWidth - 72
+      );
+      doc.text(symLines, 36, y);
+      y += symLines.length * 12 + 6;
+    }
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 36, right: 36 },
+      head: [
+        [
+          '#',
+          'Medication & Strength',
+          'Dosage / Frequency',
+          'Route',
+          'Duration',
+          'Remarks',
+        ],
+      ],
+      body: rows.map((r) => [
+        String(r.sno),
+        r.medicine,
+        r.dosage,
+        r.route,
+        r.duration,
+        r.remarks,
+      ]),
+      styles: { fontSize: 8.5, cellPadding: 5, textColor: [15, 35, 66] },
+      headStyles: { fillColor: [15, 35, 66], textColor: [255, 255, 255] },
+      theme: 'grid',
+    });
+
+    y = (doc.lastAutoTable?.finalY || y) + 8;
+
+    if (extraInstructions) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 35, 66);
+      doc.text('Additional Instructions:', 36, y);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(51, 65, 85);
+      const instLines = doc.splitTextToSize(extraInstructions, pageWidth - 165);
+      doc.text(instLines, 152, y);
+      y += instLines.length * 12 + 12;
+    } else {
+      y += 10;
+    }
+  });
+
+  const safeSlug = String(ctx.patientName || 'patient')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const fileName =
+    records.length === 1 && records[0]?.id
+      ? `meditrack-record-${records[0].id}.pdf`
+      : `meditrack-${safeSlug || 'patient'}-records.pdf`;
+
+  doc.save(fileName);
+}
+
+export function openPrescriptionLetterheadPrint(options = {}) {
+  const { records = [] } = options;
+  const ctx = buildReportContext(options);
+
   const recordBlocks = (records.length > 0 ? records : [{}])
     .map((rec, i) => {
       const rawDate = rec.visitDate || rec.createdAt || rec.date;
       const meta = formatDateTime(rawDate);
-      const rows = parsePrescriptionRows(rec.prescription);
+      const recDoc = resolveDoctorDetails(rec, options.doctor || {}, false);
+      const rows = parsePrescriptionRows(rec);
+      const extraInstructions = extractAdditionalInstructions(rec);
       const tableRowsHtml = rows
         .map(
           (r) => `
@@ -169,6 +456,11 @@ export function openPrescriptionLetterheadPrint({
             )}</span>
             <span>Prescribed: ${escapeHtml(meta.date)} · ${escapeHtml(meta.time)}</span>
           </div>
+          <p class="symptoms-line"><strong>Prescribed by:</strong> ${escapeHtml(
+            recDoc.formattedDoctor
+          )} (${escapeHtml(recDoc.specialty)}) · ${escapeHtml(
+            recDoc.hospitalName
+          )}, ${escapeHtml(recDoc.hospitalAddress)}</p>
           ${
             rec.symptoms
               ? `<p class="symptoms-line"><strong>Chief Complaints / Symptoms:</strong> ${escapeHtml(
@@ -190,6 +482,13 @@ export function openPrescriptionLetterheadPrint({
             </thead>
             <tbody>${tableRowsHtml}</tbody>
           </table>
+          ${
+            extraInstructions
+              ? `<p class="instructions-line"><strong>Additional Instructions:</strong> ${escapeHtml(
+                  extraInstructions
+                )}</p>`
+              : ''
+          }
         </section>
       `;
     })
@@ -199,7 +498,7 @@ export function openPrescriptionLetterheadPrint({
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>MediTrack Prescription Report - ${escapeHtml(reportId)}</title>
+    <title>MediTrack Prescription Report - ${escapeHtml(ctx.reportId)}</title>
     <style>
       @page {
         size: A4;
@@ -289,9 +588,10 @@ export function openPrescriptionLetterheadPrint({
         font-size: 11.5px;
         margin-bottom: 6px;
       }
-      .symptoms-line {
+      .symptoms-line,
+      .instructions-line {
         font-size: 11.5px;
-        margin: 4px 0 8px 0;
+        margin: 6px 0 8px 0;
         color: #334155;
       }
       .rx-mark {
@@ -327,9 +627,6 @@ export function openPrescriptionLetterheadPrint({
         justify-content: space-between;
         gap: 16px;
       }
-      @media print {
-        .no-print { display: none; }
-      }
     </style>
   </head>
   <body>
@@ -337,31 +634,27 @@ export function openPrescriptionLetterheadPrint({
       <div class="brand-row">
         <img src="/medicare-logo.jpeg" alt="MediCare Hospital" />
         <div>
-          <p class="doc-name">${escapeHtml(formattedDoctor)}</p>
-          <p class="doc-sub">Specialty: ${escapeHtml(specialty)}</p>
-          <p class="doc-meta">Medical License ID: ${escapeHtml(licenseId)}</p>
-          <p class="doc-meta">Clinic / Hospital: ${escapeHtml(hospitalAddress)}</p>
+          <p class="doc-name">${escapeHtml(ctx.formattedDoctor)}</p>
+          <p class="doc-sub">Specialty: ${escapeHtml(ctx.specialty)}</p>
+          <p class="doc-meta">Medical License ID: ${escapeHtml(ctx.licenseId)}</p>
+          <p class="doc-meta">Clinic / Hospital: ${escapeHtml(ctx.hospitalName)} — ${escapeHtml(ctx.hospitalAddress)}</p>
         </div>
       </div>
       <div class="report-badge">
         <strong>PRESCRIPTION REPORT</strong>
-        <span>ID: ${escapeHtml(reportId)}</span><br />
-        <span>Prescribed: ${escapeHtml(prescribedMeta.date)}</span><br />
-        <span>Exported: ${escapeHtml(generatedMeta.date)} ${escapeHtml(generatedMeta.time)}</span>
+        <span>ID: ${escapeHtml(ctx.reportId)}</span><br />
+        <span>Prescribed: ${escapeHtml(ctx.prescribedMeta.date)} ${escapeHtml(ctx.prescribedMeta.time)}</span><br />
+        <span>Exported: ${escapeHtml(ctx.generatedMeta.date)} ${escapeHtml(ctx.generatedMeta.time)}</span>
       </div>
     </header>
 
     <div class="patient-strip">
-      <div><strong>Patient Name:</strong> ${escapeHtml(patientName)}</div>
-      <div><strong>Age:</strong> ${escapeHtml(patientAgeLabel)}</div>
-      <div><strong>Gender:</strong> ${escapeHtml(patientGender)}</div>
-      <div><strong>Weight:</strong> ${escapeHtml(String(patientWeight))}${
-        String(patientWeight).toLowerCase().includes('kg') || patientWeight === '—'
-          ? ''
-          : ' kg'
-      }</div>
-      <div><strong>Address:</strong> ${escapeHtml(patientAddress)}</div>
-      <div><strong>Prescribed Date:</strong> ${escapeHtml(prescribedMeta.date)}</div>
+      <div><strong>Patient Name:</strong> ${escapeHtml(ctx.patientName)}</div>
+      <div><strong>Age:</strong> ${escapeHtml(ctx.patientAgeLabel)}</div>
+      <div><strong>Gender:</strong> ${escapeHtml(ctx.patientGender)}</div>
+      <div><strong>Weight:</strong> ${escapeHtml(ctx.patientWeightLabel)}</div>
+      <div><strong>Address:</strong> ${escapeHtml(ctx.patientAddress)}</div>
+      <div><strong>Prescribed Date:</strong> ${escapeHtml(ctx.prescribedMeta.date)}</div>
     </div>
 
     ${recordBlocks}
@@ -398,13 +691,18 @@ export async function exportRecordsToPdf(recordIds, metaOptions = null) {
     ? recordIds.filter(Boolean)
     : [recordIds].filter(Boolean);
 
-  if (ids.length === 0) {
+  if (ids.length === 0 && !metaOptions?.records?.length) {
     throw new Error('No medical records available to download.');
   }
 
   if (metaOptions?.records) {
-    openPrescriptionLetterheadPrint(metaOptions);
-    return;
+    try {
+      await downloadPrescriptionPdfDirect(metaOptions);
+      return;
+    } catch {
+      openPrescriptionLetterheadPrint(metaOptions);
+      return;
+    }
   }
 
   const token = localStorage.getItem('token');
@@ -439,7 +737,7 @@ export async function exportRecordsToPdf(recordIds, metaOptions = null) {
     link.remove();
     window.URL.revokeObjectURL(url);
   } catch {
-    openPrescriptionLetterheadPrint({
+    await downloadPrescriptionPdfDirect({
       records: ids.map((id) => ({ id, diagnosis: 'Medical Record' })),
     });
   }

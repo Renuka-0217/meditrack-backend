@@ -25,8 +25,13 @@ public class MedicalRecord {
     @Column(columnDefinition = "TEXT")
     private String symptoms;
 
+    private Double weightKg;
+
     @Column(columnDefinition = "TEXT")
     private String prescription;
+
+    @Column(columnDefinition = "TEXT")
+    private String additionalInstructions;
 
     @Column(columnDefinition = "TEXT")
     private String clinicalNotes;
@@ -81,12 +86,28 @@ public class MedicalRecord {
         this.symptoms = symptoms;
     }
 
+    public Double getWeightKg() {
+        return weightKg;
+    }
+
+    public void setWeightKg(Double weightKg) {
+        this.weightKg = weightKg;
+    }
+
     public String getPrescription() {
         return prescription;
     }
 
     public void setPrescription(String prescription) {
         this.prescription = prescription;
+    }
+
+    public String getAdditionalInstructions() {
+        return additionalInstructions;
+    }
+
+    public void setAdditionalInstructions(String additionalInstructions) {
+        this.additionalInstructions = additionalInstructions;
     }
 
     public String getClinicalNotes() {

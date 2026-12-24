@@ -100,6 +100,7 @@ public class DoctorService {
         summary.put("dateOfBirth", patient.getDateOfBirth() != null ? patient.getDateOfBirth().toString() : null);
         summary.put("bloodGroup", patient.getBloodGroup());
         summary.put("address", patient.getAddress());
+        summary.put("emergencyContact", patient.getEmergencyContact());
         summary.put("allergies", patient.getAllergies());
         summary.put("criticalNote", patient.getCriticalNote());
         return summary;
@@ -192,7 +193,9 @@ public class DoctorService {
         record.setDoctor(doctor);
         record.setDiagnosis(req.getDiagnosis());
         record.setSymptoms(req.getSymptoms());
+        record.setWeightKg(req.getWeightKg());
         record.setPrescription(req.getPrescription());
+        record.setAdditionalInstructions(req.getAdditionalInstructions());
         record.setVisitDate(req.getVisitDate() != null ? req.getVisitDate() : LocalDateTime.now());
 
         MedicalRecord saved = medicalRecordRepository.save(record);
