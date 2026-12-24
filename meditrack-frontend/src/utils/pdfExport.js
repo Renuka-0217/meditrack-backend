@@ -72,6 +72,9 @@ const parsePrescriptionRows = (record = {}) => {
 
   const lines = rawText
     .split(/\r?\n|;/)
+    .flatMap((line) =>
+      line.includes('|') ? [line] : line.split(',').map((s) => s.trim())
+    )
     .map((line) => line.trim())
     .filter(Boolean);
 
@@ -175,13 +178,15 @@ const buildReportContext = ({ records = [], patient = {}, doctor = {} } = {}) =>
   const patientAgeLabel = computedAge === null ? '—' : `${computedAge} yrs`;
   const patientAddress =
     patient.address ||
+    patient.addressSnapshot ||
     records[0]?.patientAddressSnapshot ||
     records[0]?.patient?.address ||
+    records[0]?.patient?.user?.address ||
     '—';
   const rawWeight =
+    records[0]?.weightKg ??
     patient.weightKg ??
     patient.weight ??
-    records[0]?.weightKg ??
     records[0]?.patient?.weightKg ??
     '—';
   const patientWeightLabel =
@@ -283,15 +288,23 @@ async function downloadPrescriptionPdfDirect(options = {}) {
 
   y += 14;
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9.2);
   doc.setTextColor(71, 85, 105);
-  doc.text(
+  const docSubtitle = doc.splitTextToSize(
     `${ctx.specialty} | License: ${ctx.licenseId} | ${ctx.hospitalName} — ${ctx.hospitalAddress}`,
+    pageWidth - 72
+  );
+  doc.text(docSubtitle, 36, y);
+  y += docSubtitle.length * 12 + 2;
+
+  doc.setFontSize(8.5);
+  doc.text(
+    `Prescribed: ${ctx.prescribedMeta.date} ${ctx.prescribedMeta.time}`,
     36,
     y
   );
   doc.text(
-    `Prescribed: ${ctx.prescribedMeta.date} ${ctx.prescribedMeta.time} | Exported: ${ctx.generatedMeta.date} ${ctx.generatedMeta.time}`,
+    `Exported: ${ctx.generatedMeta.date} ${ctx.generatedMeta.time}`,
     pageWidth - 36,
     y,
     { align: 'right' }
@@ -308,7 +321,11 @@ async function downloadPrescriptionPdfDirect(options = {}) {
   doc.text(`Age: ${ctx.patientAgeLabel}`, 235, y + 18);
   doc.text(`Gender: ${ctx.patientGender}`, 355, y + 18);
   doc.text(`Weight: ${ctx.patientWeightLabel}`, 46, y + 36);
-  doc.text(`Address: ${ctx.patientAddress}`, 235, y + 36);
+  doc.text(
+    doc.splitTextToSize(`Address: ${ctx.patientAddress}`, pageWidth - 275),
+    235,
+    y + 36
+  );
   y += 66;
 
   const list = records.length > 0 ? records : [{}];
