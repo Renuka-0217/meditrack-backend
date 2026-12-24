@@ -3,6 +3,7 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import AdminDashboard from './pages/AdminDashboard';
 import DoctorDashboard from './pages/DoctorDashboard';
+import DoctorPatientChart from './pages/DoctorPatientChart';
 import PatientDashboard from './pages/PatientDashboard';
 
 function ProtectedRoute({ allowedRole, children }) {
@@ -43,6 +44,15 @@ export default function App() {
           element={
             <ProtectedRoute allowedRole="DOCTOR">
               <DoctorDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/doctor/patients/:patientCode"
+          element={
+            <ProtectedRoute allowedRole="DOCTOR">
+              <DoctorPatientChart />
             </ProtectedRoute>
           }
         />
