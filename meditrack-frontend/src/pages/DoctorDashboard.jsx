@@ -8,6 +8,8 @@ import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
 const API = 'https://meditrack-backend-fee1.onrender.com/api/doctor';
 const APPOINTMENTS_API =
   'https://meditrack-backend-fee1.onrender.com/api/appointments/doctor';
+const APPOINTMENT_STATUS_BASE =
+  'https://meditrack-backend-fee1.onrender.com/api/appointments';
 
 const DEFAULT_PATIENT_AVATARS = {
   male: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
@@ -104,8 +106,6 @@ export default function DoctorDashboard() {
   const [queueSearch, setQueueSearch] = useState('');
   const [activeTab, setActiveTab] = useState('queue');
   const [patientCode, setPatientCode] = useState('');
-  const [emergencyReason, setEmergencyReason] = useState('');
-  const [showEmergencyPrompt, setShowEmergencyPrompt] = useState(false);
 
   const [patientData, setPatientData] = useState(null);
   const [patientRecords, setPatientRecords] = useState([]);
@@ -113,7 +113,6 @@ export default function DoctorDashboard() {
   const [historyCustomDate, setHistoryCustomDate] = useState(() =>
     getLocalDateKey(new Date())
   );
-  const [accessType, setAccessType] = useState('');
   const [recordSaved, setRecordSaved] = useState(false);
 
   const [diagnosis, setDiagnosis] = useState('');
@@ -200,11 +199,7 @@ export default function DoctorDashboard() {
       const doc = data.doctor || null;
       setDoctorProfile(doc);
 
-      const resolvedGender =
-        data.gender ||
-        doc?.gender ||
-        doc?.user?.gender ||
-        '';
+      const resolvedGender = data.gender || doc?.gender || doc?.user?.gender || '';
       if (resolvedGender) {
         setDoctorGender(resolvedGender);
         localStorage.setItem('gender', resolvedGender);
@@ -262,18 +257,10 @@ export default function DoctorDashboard() {
   useEffect(() => {
     const onProfileUpdated = (event) => {
       const detail = event?.detail || {};
-      if (detail.dateOfBirth) {
-        setDoctorDob(detail.dateOfBirth);
-      }
-      if (detail.gender) {
-        setDoctorGender(detail.gender);
-      }
-      if (detail.hospitalAddress) {
-        setDoctorAddress(detail.hospitalAddress);
-      }
-      if (detail.avatarUrl) {
-        setDoctorAvatarUrl(detail.avatarUrl);
-      }
+      if (detail.dateOfBirth) setDoctorDob(detail.dateOfBirth);
+      if (detail.gender) setDoctorGender(detail.gender);
+      if (detail.hospitalAddress) setDoctorAddress(detail.hospitalAddress);
+      if (detail.avatarUrl) setDoctorAvatarUrl(detail.avatarUrl);
       fetchDoctorDashboard();
       fetchDoctorAppointments();
     };
@@ -299,7 +286,6 @@ export default function DoctorDashboard() {
       }
       setPatientData(null);
       setPatientRecords([]);
-      setAccessType('');
 
       try {
         const searchRes = await fetch(
@@ -320,15 +306,8 @@ export default function DoctorDashboard() {
 
         if (recRes.ok) {
           setPatientRecords(Array.isArray(recData.records) ? recData.records : []);
-          setAccessType(recData.accessMode || 'GRANTED');
         } else {
-          setAccessType('RESTRICTED');
-          setMessage({
-            type: 'warning',
-            text:
-              recData.error ||
-              'Access restricted: Request patient consent or use Emergency Access.',
-          });
+          setPatientRecords([]);
         }
       } catch (err) {
         setMessage({ type: 'error', text: err.message });
@@ -339,8 +318,8 @@ export default function DoctorDashboard() {
     [navigate, patientCode]
   );
 
-  const handleAcceptRequest = async (accessId, code) => {
-    const { token: currentToken, headers } = getAuthHeaders();
+  const handleAcceptAppointment = async (appointmentId, code) => {
+    const { token: currentToken } = getAuthHeaders();
     if (!currentToken) {
       navigate('/login');
       return;
@@ -348,20 +327,23 @@ export default function DoctorDashboard() {
 
     setMessage({ type: '', text: '' });
     try {
-      const res = await fetch(`${API}/access/${accessId}/approve`, {
-        method: 'PUT',
-        headers,
-      });
-      const data = await res.json().catch(() => ({}));
+      const res = await fetch(
+        `${APPOINTMENT_STATUS_BASE}/${appointmentId}/status?status=APPROVED`,
+        {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${currentToken}` },
+        }
+      );
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to accept patient request');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Unable to approve appointment request.');
       }
 
       setMessage({
         type: 'success',
-        text: data.message || 'Patient request accepted!',
+        text: `Appointment APT-${appointmentId} approved. Patient chart is ready for updates.`,
       });
-      await fetchDoctorDashboard();
+      await fetchDoctorAppointments();
       if (code) {
         setPatientCode(code);
         setActiveTab('lookup');
@@ -369,62 +351,6 @@ export default function DoctorDashboard() {
       }
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
-    }
-  };
-
-  const handleRequestAccess = async (isEmergency = false) => {
-    const cleanCode = String(patientData?.patientCode || patientCode).trim();
-    if (!cleanCode) return;
-
-    const { token: currentToken, headers } = getAuthHeaders();
-    if (!currentToken) {
-      navigate('/login');
-      return;
-    }
-
-    if (isEmergency && !emergencyReason.trim()) {
-      setShowEmergencyPrompt(true);
-      setMessage({
-        type: 'warning',
-        text: 'Enter an emergency reason before activating Emergency Override.',
-      });
-      return;
-    }
-
-    setLookupLoading(true);
-    setMessage({ type: '', text: '' });
-    try {
-      const res = await fetch(`${API}/access/request`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          patientCode: cleanCode,
-          emergency: isEmergency,
-          reason: isEmergency ? emergencyReason.trim() : 'Routine patient consultation',
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to submit access request');
-      }
-
-      setShowEmergencyPrompt(false);
-      setEmergencyReason('');
-      setMessage({
-        type: isEmergency ? 'warning' : 'success',
-        text: data.message || 'Access request processed.',
-      });
-      fetchDoctorDashboard();
-
-      if (isEmergency) {
-        await openPatientChart(cleanCode, false);
-      } else {
-        setAccessType('PENDING');
-      }
-    } catch (err) {
-      setMessage({ type: 'error', text: err.message });
-    } finally {
-      setLookupLoading(false);
     }
   };
 
@@ -462,7 +388,7 @@ export default function DoctorDashboard() {
       setRecordSaved(true);
       setMessage({
         type: 'success',
-        text: 'Clinical note & prescription saved to patient records.',
+        text: 'Clinical note and prescription saved to patient records.',
       });
       await openPatientChart(cleanCode, true);
     } catch (err) {
@@ -496,11 +422,10 @@ export default function DoctorDashboard() {
     true
   );
 
-  const pendingCount = authorizedList.filter((i) => i.status === 'PENDING').length;
-  const grantedCount = authorizedList.filter(
-    (i) => i.status === 'GRANTED' || i.status === 'EMERGENCY'
+  const pendingAppointmentsCount = doctorAppointments.filter(
+    (apt) => (apt.status || 'PENDING').toUpperCase() === 'PENDING'
   ).length;
-  const canWriteRecords = accessType === 'GRANTED' || accessType === 'EMERGENCY';
+  const totalQueueCount = authorizedList.length + doctorAppointments.length;
 
   const normalizedQueueSearch = queueSearch.trim().toLowerCase();
   const filteredQueueList = authorizedList.filter((item) => {
@@ -587,10 +512,10 @@ export default function DoctorDashboard() {
       title: rec.diagnosis || 'Visit Diagnosis',
       subtitle: formattedLoggedBy
         ? `Logged by ${formattedLoggedBy}`
-        : 'Authorized Care Record',
+        : 'Verified Clinical Record',
       details: rec.symptoms || 'No symptoms recorded.',
       prescription: rec.prescription || 'None',
-      meta: `Access: ${accessType || 'GRANTED'}`,
+      meta: 'Verified Clinician Access',
     };
   });
 
@@ -599,7 +524,7 @@ export default function DoctorDashboard() {
       id: 'queue',
       label: 'Patient Queue',
       icon: '◈',
-      badge: authorizedList.length + doctorAppointments.length,
+      badge: totalQueueCount,
     },
     {
       id: 'lookup',
@@ -614,7 +539,7 @@ export default function DoctorDashboard() {
       title={doctorDisplayLabel || 'Doctor Workspace'}
       subtitle={`Patient Care${
         doctorProfile?.specialization ? ` · ${doctorProfile.specialization}` : ''
-      } · Age: ${doctorAgeLabel} · Review patient requests, check charts, and log prescriptions.`}
+      } · Age: ${doctorAgeLabel} · Review appointment requests, look up patient IDs directly, and log prescriptions.`}
       navItems={sidebarNavItems}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
@@ -625,8 +550,6 @@ export default function DoctorDashboard() {
             className={`p-4 rounded-[10px] border text-[13px] font-medium flex items-center justify-between gap-3 ${
               message.type === 'error'
                 ? 'bg-rose-50 border-rose-200 text-rose-800'
-                : message.type === 'warning'
-                ? 'bg-amber-50 border-amber-200 text-amber-800'
                 : 'bg-[#EEF2F6] border-[#CBD5E1] text-[#0F2342]'
             }`}
           >
@@ -644,12 +567,12 @@ export default function DoctorDashboard() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-              Total Patients
+              Total Appointments
             </p>
             <p className="text-2xl font-semibold text-[#0F2342] mt-1">
-              {authorizedList.length}
+              {doctorAppointments.length}
             </p>
-            <p className="text-xs text-[#64748B] mt-1">Assigned &amp; requested charts</p>
+            <p className="text-xs text-[#64748B] mt-1">Incoming patient consultations</p>
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
@@ -657,19 +580,19 @@ export default function DoctorDashboard() {
               Pending Requests
             </p>
             <p className="text-2xl font-semibold text-[#0F2342] mt-1">
-              {pendingCount}
+              {pendingAppointmentsCount}
             </p>
-            <p className="text-xs text-[#64748B] mt-1">Awaiting your approval</p>
+            <p className="text-xs text-[#64748B] mt-1">Awaiting clinician review</p>
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
-              Active Charts
+              Direct Chart Access
             </p>
             <p className="text-2xl font-semibold text-[#0F2342] mt-1">
-              {grantedCount}
+              Enabled
             </p>
-            <p className="text-xs text-[#64748B] mt-1">Approved / emergency access</p>
+            <p className="text-xs text-[#64748B] mt-1">Verified physician lookup</p>
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm flex items-center gap-3">
@@ -699,7 +622,7 @@ export default function DoctorDashboard() {
                 : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
             }`}
           >
-            Patient Requests &amp; Queue ({authorizedList.length + doctorAppointments.length})
+            Patient Requests &amp; Queue ({totalQueueCount})
           </button>
           <button
             type="button"
@@ -710,7 +633,7 @@ export default function DoctorDashboard() {
                 : 'bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6]'
             }`}
           >
-            Patient Chart Lookup
+            Direct Patient ID Lookup
           </button>
         </div>
 
@@ -723,19 +646,22 @@ export default function DoctorDashboard() {
                     Booked Appointment Requests ({doctorAppointments.length})
                   </h3>
                   <span className="text-[11px] font-semibold text-[#B91C3C] bg-[#FDECE8] px-2.5 py-0.5 rounded-full">
-                    From Appointments API
+                    Appointments Queue
                   </span>
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-3">
                   {doctorAppointments.map((apt) => {
                     const pat = apt.patient || {};
-                    const patName = pat.user?.fullName || pat.fullName || apt.patientName || 'Patient';
+                    const patName =
+                      pat.user?.fullName || pat.fullName || apt.patientName || 'Patient';
                     const patCode = pat.patientCode || apt.patientCode || '';
+                    const isPending = (apt.status || 'PENDING').toUpperCase() === 'PENDING';
+
                     return (
                       <div
                         key={apt.id}
-                        className="border border-[#E5E7EB] rounded-[10px] p-3.5 bg-[#FBF6F0] flex flex-col justify-between gap-2"
+                        className="border border-[#E5E7EB] rounded-[10px] p-3.5 bg-[#FBF6F0] flex flex-col justify-between gap-3"
                       >
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-[#B91C3C]">APT-{apt.id}</span>
@@ -746,22 +672,34 @@ export default function DoctorDashboard() {
                         <div>
                           <p className="text-sm font-semibold text-[#0F2342]">{patName}</p>
                           <p className="text-xs text-[#475569]">
-                            {apt.appointmentDate} · {apt.timeSlot || 'OPD'} · {apt.reason || 'Consultation'}
+                            {apt.appointmentDate} · {apt.timeSlot || 'OPD'} ·{' '}
+                            {apt.reason || 'Consultation'}
                           </p>
                         </div>
-                        {patCode && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPatientCode(patCode);
-                              setActiveTab('lookup');
-                              openPatientChart(patCode, false);
-                            }}
-                            className="self-start text-xs font-semibold text-[#0F2342] hover:text-[#B91C3C] underline cursor-pointer"
-                          >
-                            Open Chart ({patCode}) →
-                          </button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {isPending && (
+                            <button
+                              type="button"
+                              onClick={() => handleAcceptAppointment(apt.id, patCode)}
+                              className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
+                            >
+                              Accept &amp; Open Chart
+                            </button>
+                          )}
+                          {patCode && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPatientCode(patCode);
+                                setActiveTab('lookup');
+                                openPatientChart(patCode, false);
+                              }}
+                              className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                            >
+                              Open Chart ({patCode}) →
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -773,7 +711,7 @@ export default function DoctorDashboard() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-5 py-3.5 shadow-sm">
                 <div>
                   <h2 className="text-sm font-semibold text-[#0F2342]">
-                    Patient Queue ({filteredQueueList.length})
+                    Patient Directory ({filteredQueueList.length})
                   </h2>
                   <p className="text-xs text-[#64748B]">
                     Search by patient name, patient ID, or blood group.
@@ -805,91 +743,61 @@ export default function DoctorDashboard() {
 
             {loading ? (
               <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-[13px] text-[#64748B]">
-                Loading patient requests &amp; queue...
+                Loading patient requests and queue...
               </div>
-            ) : authorizedList.length === 0 ? (
+            ) : doctorAppointments.length === 0 && authorizedList.length === 0 ? (
               <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center space-y-3">
                 <p className="text-[13px] text-[#64748B]">
-                  No patient requests or active consultations yet.
+                  No incoming appointment requests yet. You can still open any chart directly by Health ID.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('lookup')}
                   className="px-4 py-2 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
                 >
-                  Look Up Patient by Health ID →
-                </button>
-              </div>
-            ) : filteredQueueList.length === 0 ? (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-8 text-center space-y-3">
-                <p className="text-[13px] text-[#64748B]">
-                  No patients matched &ldquo;{queueSearch}&rdquo;.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setQueueSearch('')}
-                  className="px-4 py-1.5 rounded-[8px] text-xs font-medium bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1] hover:bg-[#E2E8F0] cursor-pointer"
-                >
-                  Reset Search
+                  Open Direct Patient ID Lookup →
                 </button>
               </div>
             ) : (
-              <div className="grid md:grid-cols-2 gap-5">
-                {filteredQueueList.map((item) => {
-                  const pat = item.patient || {};
-                  const code = pat.patientCode || '';
-                  const name = pat.user?.fullName || pat.fullName || 'Patient';
-                  const ageText = formatAgeLabel(pat.dateOfBirth || pat.dob);
-                  const cityText = extractCity(pat);
-                  const isPending = item.status === 'PENDING';
-                  const avatar = getAvatarByGender(pat.gender, pat.avatarUrl, false);
+              filteredQueueList.length > 0 && (
+                <div className="grid md:grid-cols-2 gap-5">
+                  {filteredQueueList.map((item) => {
+                    const pat = item.patient || {};
+                    const code = pat.patientCode || '';
+                    const name = pat.user?.fullName || pat.fullName || 'Patient';
+                    const ageText = formatAgeLabel(pat.dateOfBirth || pat.dob);
+                    const cityText = extractCity(pat);
+                    const avatar = getAvatarByGender(pat.gender, pat.avatarUrl, false);
 
-                  return (
-                    <div
-                      key={item.id}
-                      className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#B91C3C]/50 rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4 transition-colors"
-                    >
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-[#B91C3C]">{code}</span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full font-semibold ${
-                              item.status === 'GRANTED'
-                                ? 'bg-[#FDECE8] text-[#B91C3C]'
-                                : item.status === 'EMERGENCY'
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'bg-[#EEF2F6] text-[#0F2342] border border-[#CBD5E1]'
-                            }`}
-                          >
-                            {isPending ? 'NEW REQUEST (PENDING)' : item.status}
-                          </span>
-                        </div>
+                    return (
+                      <div
+                        key={item.id}
+                        className="bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#B91C3C]/50 rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4 transition-colors"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-[#B91C3C]">{code}</span>
+                            <span className="px-2.5 py-0.5 rounded-full font-semibold bg-[#FDECE8] text-[#B91C3C]">
+                              DIRECT ACCESS
+                            </span>
+                          </div>
 
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={avatar}
-                            alt={name}
-                            className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-                          />
-                          <div>
-                            <h3 className="text-base font-semibold text-[#0F2342]">{name}</h3>
-                            <p className="text-xs text-[#64748B]">
-                              Age: {ageText} · City: {cityText} · ID: {code || 'N/A'}
-                            </p>
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={avatar}
+                              alt={name}
+                              className="w-10 h-10 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+                            />
+                            <div>
+                              <h3 className="text-base font-semibold text-[#0F2342]">{name}</h3>
+                              <p className="text-xs text-[#64748B]">
+                                Age: {ageText} · City: {cityText} · ID: {code || 'N/A'}
+                              </p>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 pt-3 border-t border-[#E5E7EB]">
-                        {isPending ? (
-                          <button
-                            type="button"
-                            onClick={() => handleAcceptRequest(item.id, code)}
-                            className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
-                          >
-                            ✓ Accept Request &amp; Open Chart
-                          </button>
-                        ) : (
+                        <div className="flex items-center gap-2 pt-3 border-t border-[#E5E7EB]">
                           <button
                             type="button"
                             onClick={() => {
@@ -901,12 +809,12 @@ export default function DoctorDashboard() {
                           >
                             Open Patient Chart →
                           </button>
-                        )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )
             )}
           </section>
         )}
@@ -934,64 +842,9 @@ export default function DoctorDashboard() {
                   disabled={lookupLoading}
                   className="px-5 py-3 rounded-[8px] text-[13px] font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
                 >
-                  {lookupLoading ? 'Checking Consent...' : 'Lookup Patient Chart'}
+                  {lookupLoading ? 'Loading Chart...' : 'Open Patient Chart'}
                 </button>
               </form>
-
-              {patientData && !canWriteRecords && (
-                <div className="pt-3 border-t border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-xs text-[#1E293B]">
-                    Found <span className="font-semibold text-[#0F2342]">{patientData.fullName}</span> (
-                    <span className="font-semibold text-[#B91C3C]">{patientData.patientCode}</span> · Age:{' '}
-                    <span className="font-semibold text-[#0F2342]">
-                      {formatAgeLabel(patientData.dateOfBirth || patientData.dob)}
-                    </span>{' '}
-                    · City:{' '}
-                    <span className="font-semibold text-[#0F2342]">
-                      {extractCity(patientData)}
-                    </span>
-                    ). Patient approval is required to view or add records.
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRequestAccess(false)}
-                      disabled={lookupLoading}
-                      className="px-4 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer"
-                    >
-                      Request Patient Consent
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowEmergencyPrompt((v) => !v)}
-                      disabled={lookupLoading}
-                      className="px-4 py-2 rounded-[8px] text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 cursor-pointer"
-                    >
-                      Emergency Access
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {showEmergencyPrompt && (
-                <div className="pt-3 border-t border-amber-200 flex flex-col sm:flex-row gap-3">
-                  <input
-                    type="text"
-                    value={emergencyReason}
-                    onChange={(e) => setEmergencyReason(e.target.value)}
-                    placeholder="Enter emergency reason (recorded in hospital activity log)..."
-                    className="flex-1 px-3.5 py-2.5 rounded-[8px] bg-[#FFFFFF] border border-amber-300 text-xs text-[#1E293B] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleRequestAccess(true)}
-                    disabled={lookupLoading}
-                    className="px-4 py-2.5 rounded-[8px] text-xs font-medium bg-amber-700 hover:bg-amber-800 text-white cursor-pointer"
-                  >
-                    Confirm Emergency Access
-                  </button>
-                </div>
-              )}
             </div>
 
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] overflow-hidden shadow-sm grid sm:grid-cols-12 items-center">
@@ -1002,18 +855,18 @@ export default function DoctorDashboard() {
               />
               <div className="sm:col-span-8 p-5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B91C3C]">
-                  Clinical Diagnostics &amp; Chart Access
+                  Clinical Diagnostics &amp; Direct Chart Access
                 </p>
                 <h3 className="text-base font-semibold text-[#0F2342] mt-0.5">
                   Patient Record Lookup
                 </h3>
                 <p className="text-xs text-[#64748B] mt-1">
-                  Enter a Health ID to check patient consent, review past diagnostics, and record prescriptions.
+                  Enter any Health ID to immediately open the chart, review history, and issue prescriptions.
                 </p>
               </div>
             </div>
 
-            {patientData && canWriteRecords && (
+            {patientData && (
               <div className="grid lg:grid-cols-12 gap-8 items-start">
                 <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4">
                   <div className="pb-3 border-b border-[#E5E7EB] flex items-center justify-between gap-2">
@@ -1040,14 +893,8 @@ export default function DoctorDashboard() {
                         </p>
                       </div>
                     </div>
-                    <span
-                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
-                        accessType === 'EMERGENCY'
-                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                          : 'bg-[#FDECE8] text-[#B91C3C]'
-                      }`}
-                    >
-                      {accessType}
+                    <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#FDECE8] text-[#B91C3C]">
+                      VERIFIED
                     </span>
                   </div>
 
@@ -1055,7 +902,7 @@ export default function DoctorDashboard() {
                     <div className="space-y-4 pt-1">
                       <div className="p-4 rounded-[10px] bg-[#EEF2F6] border border-[#CBD5E1] text-xs text-[#0F2342] space-y-1">
                         <p className="font-semibold">
-                          ✓ Visit note &amp; prescription saved to patient records.
+                          Visit note and prescription saved to patient records.
                         </p>
                         <p className="text-[#475569]">
                           The updated entry now appears in the patient&apos;s visit history.
