@@ -25,8 +25,6 @@ const DEFAULT_PATIENT_AVATARS = {
   other: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
 };
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
-
 const FALLBACK_DOCTORS = [
   {
     id: 'doc-1',
@@ -162,7 +160,6 @@ export default function PatientDashboard() {
   const bookSectionRef = useRef(null);
   const appointmentsSectionRef = useRef(null);
   const recordsSectionRef = useRef(null);
-  const timelineSectionRef = useRef(null);
   const consentSectionRef = useRef(null);
   const profileSectionRef = useRef(null);
 
@@ -232,7 +229,6 @@ export default function PatientDashboard() {
       BOOK: bookSectionRef,
       APPOINTMENTS: appointmentsSectionRef,
       RECORDS: recordsSectionRef,
-      TIMELINE: timelineSectionRef,
       CONSENT: consentSectionRef,
       PROFILE: profileSectionRef,
     };
@@ -249,6 +245,11 @@ export default function PatientDashboard() {
 
   const selectTabAndScroll = useCallback(
     (tabId) => {
+      if (tabId === 'COMPARE') {
+        setError('');
+        setShowCompareModal(true);
+        return;
+      }
       setActiveTab(tabId);
       setError('');
       scrollToSection(tabId);
@@ -395,30 +396,6 @@ export default function PatientDashboard() {
     return () => window.removeEventListener('meditrack:profile-updated', onProfileUpdated);
   }, [fetchDashboardData]);
 
-  const handlePatientPhotoUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setError('Please select a valid image file.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      setPatientAvatarUrl(dataUrl);
-      localStorage.setItem('patientAvatarUrl', dataUrl);
-      setMessage('Profile photo updated.');
-      setError('');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleResetPatientPhoto = () => {
-    setPatientAvatarUrl('');
-    localStorage.removeItem('patientAvatarUrl');
-    setMessage('Reverted to default gender avatar.');
-  };
-
   const handleBook = async (e) => {
     e.preventDefault();
     if (!selectedDoctor) return;
@@ -564,11 +541,6 @@ export default function PatientDashboard() {
     localStorage.getItem('fullName') ||
     'MediTrack Patient';
 
-  const patientEmail =
-    patientProfile?.user?.email ||
-    localStorage.getItem('email') ||
-    'patient@meditrack.org';
-
   const patientAgeLabel = formatAgeLabel(
     dateOfBirth || patientProfile?.dateOfBirth || patientProfile?.dob
   );
@@ -661,7 +633,13 @@ export default function PatientDashboard() {
     )
   );
 
-  const filteredRecords = records.filter(
+  const sortedTimelineRecords = [...records].sort((a, b) => {
+    const dateA = new Date(a.visitDate || a.createdAt || 0).getTime();
+    const dateB = new Date(b.visitDate || b.createdAt || 0).getTime();
+    return dateB - dateA;
+  });
+
+  const filteredRecords = sortedTimelineRecords.filter(
     (rec) =>
       matchesPeriodFilter(
         rec.visitDate || rec.createdAt,
@@ -669,12 +647,6 @@ export default function PatientDashboard() {
         recordCustomDate
       ) && matchesRecordQuery(rec, recordSearch)
   );
-
-  const sortedTimelineRecords = [...records].sort((a, b) => {
-    const dateA = new Date(a.visitDate || a.createdAt || 0).getTime();
-    const dateB = new Date(b.visitDate || b.createdAt || 0).getTime();
-    return dateB - dateA;
-  });
 
   const latestRecord = sortedTimelineRecords[0] || null;
   const lastConsultationLabel = latestRecord
@@ -791,10 +763,10 @@ export default function PatientDashboard() {
       badge: records.length,
     },
     {
-      id: 'TIMELINE',
-      label: 'Health Timeline',
-      icon: '∿',
-      badge: sortedTimelineRecords.length,
+      id: 'COMPARE',
+      label: 'Compare Visits',
+      icon: '⇄',
+      badge: sortedTimelineRecords.length >= 2 ? sortedTimelineRecords.length : undefined,
     },
     {
       id: 'CONSENT',
@@ -905,7 +877,7 @@ export default function PatientDashboard() {
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6 mb-6">
-        <div className="lg:col-span-7 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col justify-between">
+        <div className="lg:col-span-12 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div>
               <h2 className="text-sm font-semibold text-[#0F2342]">
@@ -1015,81 +987,6 @@ export default function PatientDashboard() {
             </svg>
           </div>
         </div>
-
-        <div className="lg:col-span-5 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col justify-between space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[#0F2342]">
-              Quick Actions &amp; Recent Vault
-            </h2>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              Fast shortcuts for records, comparisons, and exports
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 mt-3.5">
-              <button
-                type="button"
-                onClick={() => selectTabAndScroll('RECORDS')}
-                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
-              >
-                View All Records ({records.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => selectTabAndScroll('TIMELINE')}
-                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer"
-              >
-                Health Timeline
-              </button>
-              <button
-                type="button"
-                disabled={sortedTimelineRecords.length < 2}
-                onClick={() => setShowCompareModal(true)}
-                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#FBF6F0] hover:bg-[#EEF2F6] text-[#0F2342] border border-[#E5E7EB] text-left transition cursor-pointer disabled:opacity-40"
-              >
-                Compare Visits
-              </button>
-              <button
-                type="button"
-                disabled={sortedTimelineRecords.length === 0 || pdfBusyId === 'QUICK'}
-                onClick={() =>
-                  handleDownloadPdf(
-                    sortedTimelineRecords.map((r) => r.id).filter(Boolean),
-                    'QUICK',
-                    sortedTimelineRecords
-                  )
-                }
-                className="px-3 py-2 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white text-left transition cursor-pointer disabled:opacity-40"
-              >
-                {pdfBusyId === 'QUICK' ? 'Exporting...' : 'Download All PDF'}
-              </button>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-[#E5E7EB]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mb-2">
-              Latest Clinical Entry
-            </p>
-            {latestRecord ? (
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <p className="font-semibold text-[#0F2342] truncate">
-                    {latestRecord.diagnosis || 'Clinical Consultation'}
-                  </p>
-                  <p className="text-[#64748B] truncate">
-                    {latestRecord.prescription || 'Prescription logged'}
-                  </p>
-                </div>
-                <span className="text-[11px] font-semibold text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-2 py-0.5 rounded shrink-0">
-                  REC-{latestRecord.id}
-                </span>
-              </div>
-            ) : (
-              <p className="text-xs text-[#64748B]">
-                No clinical records added yet.
-              </p>
-            )}
-          </div>
-        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 mb-6 border-b border-[#E5E7EB] pb-4">
@@ -1097,7 +994,7 @@ export default function PatientDashboard() {
           { id: 'BOOK', label: 'Book Consultation' },
           { id: 'APPOINTMENTS', label: `My Appointments (${appointments.length})` },
           { id: 'RECORDS', label: `Clinical Records (${records.length})` },
-          { id: 'TIMELINE', label: `Health Timeline (${sortedTimelineRecords.length})` },
+          { id: 'COMPARE', label: 'Compare Visits' },
           {
             id: 'CONSENT',
             label:
@@ -1527,10 +1424,10 @@ export default function PatientDashboard() {
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-6 py-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#0F2342]">
-                Clinical Visit Notes &amp; Prescriptions ({filteredRecords.length})
+                Clinical Records &amp; Timeline ({filteredRecords.length})
               </h2>
               <p className="text-xs text-[#64748B]">
-                Read-only records from all attending physicians. Search, view, or download any record.
+                Chronological visit notes and prescriptions from all attending physicians. Search, view, or download any record.
               </p>
             </div>
 
@@ -1604,113 +1501,60 @@ export default function PatientDashboard() {
               No clinical records found for this filter.
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
+            <div className="space-y-3">
               {filteredRecords.map((rec) => (
                 <div
                   key={rec.id}
-                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3 flex flex-col justify-between"
+                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-3"
                 >
-                  <div className="space-y-3">
-                    <div className="border-b border-[#E5E7EB] pb-2.5 flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[11px] font-semibold text-[#B91C3C]">
-                          REC-{rec.id}
-                        </span>
-                        <h3 className="text-base font-semibold text-[#0F2342]">
-                          {rec.diagnosis || 'Clinical Consultation'}
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setViewedRecord(rec)}
-                          className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
-                        >
-                          View Record
-                        </button>
-                        <button
-                          type="button"
-                          disabled={pdfBusyId === rec.id}
-                          onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
-                          className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
-                        >
-                          {pdfBusyId === rec.id ? 'Exporting...' : 'Download PDF'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-[#475569]">
-                      <strong className="text-[#0F2342]">Symptoms:</strong>{' '}
-                      {rec.symptoms || 'Not specified'}
-                    </p>
-                    <p className="text-xs text-[#475569]">
-                      <strong className="text-[#0F2342]">Prescription:</strong>{' '}
-                      {rec.prescription || 'None'}
-                    </p>
-                    <div className="flex items-center justify-between text-[11px] text-[#64748B] pt-1">
-                      <span>
-                        {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
-                      </span>
-                      <span>
+                  <div className="border-b border-[#E5E7EB] pb-2.5 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#B91C3C]">
+                        REC-{rec.id} ·{' '}
                         {rec.visitDate || rec.createdAt
                           ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
                           : 'Recorded'}
                       </span>
+                      <h3 className="text-base font-semibold text-[#0F2342]">
+                        {rec.diagnosis || 'Clinical Consultation'}
+                      </h3>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setViewedRecord(rec)}
+                        className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                      >
+                        View Record
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfBusyId === rec.id}
+                        onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
+                        className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
+                      >
+                        {pdfBusyId === rec.id ? 'Exporting...' : 'Download PDF'}
+                      </button>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
-      {activeTab === 'TIMELINE' && (
-        <div ref={timelineSectionRef} className="scroll-mt-24 space-y-4">
-          {sortedTimelineRecords.length === 0 ? (
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
-              Your timeline will populate as soon as a doctor logs your first visit note.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {sortedTimelineRecords.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-[#B91C3C]">
-                      REC-{rec.id} ·{' '}
-                      {rec.visitDate || rec.createdAt
-                        ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
-                        : 'Visit'}
-                    </span>
-                    <h3 className="text-sm font-semibold text-[#0F2342]">
-                      {rec.diagnosis || 'Consultation'}
-                    </h3>
-                    <p className="text-xs text-[#475569]">
-                      {rec.prescription || rec.symptoms || 'Care note recorded'}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-                    <span className="text-xs font-medium text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-3 py-1 rounded-full">
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Symptoms:</strong>{' '}
+                    {rec.symptoms || 'Not specified'}
+                  </p>
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Prescription:</strong>{' '}
+                    {rec.prescription || 'None'}
+                  </p>
+                  <div className="flex items-center justify-between text-[11px] text-[#64748B] pt-1">
+                    <span className="text-xs font-medium text-[#0F2342] bg-[#EEF2F6] border border-[#CBD5E1] px-3 py-0.5 rounded-full">
                       {formatDoctorTitle(rec.doctor?.user?.fullName || rec.doctorName)}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setViewedRecord(rec)}
-                      className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
-                    >
-                      View Record
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pdfBusyId === rec.id}
-                      onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
-                      className="px-2.5 py-1 rounded-[6px] text-[11px] font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
-                    >
-                      Download PDF
-                    </button>
+                    <span>
+                      {rec.visitDate || rec.createdAt
+                        ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
+                        : 'Recorded'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -1789,13 +1633,20 @@ export default function PatientDashboard() {
                 alt="MediCare Hospital inpatient care room"
                 className="w-full h-28 object-cover"
               />
-              <div className="p-3.5">
-                <p className="text-xs font-semibold text-[#0F2342]">
-                  Inpatient &amp; Recovery Suite
-                </p>
-                <p className="text-xs text-[#64748B] mt-0.5">
-                  Your Health Pass stays linked across outpatient visits and hospital admissions.
-                </p>
+              <div className="p-3.5 flex items-center gap-3">
+                <img
+                  src={patientCurrentAvatar}
+                  alt={patientFullName}
+                  className="w-9 h-9 rounded-full object-cover border border-[#E5E7EB] shrink-0"
+                />
+                <div>
+                  <p className="text-xs font-semibold text-[#0F2342]">
+                    Inpatient &amp; Recovery Suite
+                  </p>
+                  <p className="text-xs text-[#64748B] mt-0.5">
+                    Your Health Pass stays linked across outpatient visits and hospital admissions.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -1903,146 +1754,6 @@ export default function PatientDashboard() {
                 </form>
               )}
             </div>
-
-            <form
-              onSubmit={handleUpdateProfile}
-              className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4"
-            >
-              <h2 className="text-base font-semibold text-[#0F2342]">
-                Update Health Profile
-              </h2>
-              <p className="text-xs text-[#64748B]">
-                Account: {patientEmail} · Age: {patientAgeLabel}
-              </p>
-
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-4 border-b border-[#E5E7EB]">
-                <img
-                  src={patientCurrentAvatar}
-                  alt={patientFullName}
-                  className="w-16 h-16 rounded-full object-cover border border-[#E5E7EB] shrink-0"
-                />
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap gap-2">
-                    <label className="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white cursor-pointer">
-                      Upload Photo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePatientPhotoUpload}
-                        className="hidden"
-                      />
-                    </label>
-                    {patientAvatarUrl && (
-                      <button
-                        type="button"
-                        onClick={handleResetPatientPhoto}
-                        className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
-                      >
-                        Use Default Avatar
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#64748B]">
-                    JPG, PNG, or WebP. Leave empty to use your default gender avatar.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Date of Birth
-                  </label>
-                  <input
-                    type="date"
-                    value={dateOfBirth}
-                    disabled
-                    className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Age (Calculated from DOB)
-                  </label>
-                  <input
-                    type="text"
-                    value={patientAgeLabel}
-                    disabled
-                    className="w-full px-3 py-2 text-sm bg-[#F8F9FA] text-[#475569] border border-[#E5E7EB] rounded-[8px] cursor-not-allowed"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Blood Group
-                  </label>
-                  <select
-                    value={bloodGroup}
-                    onChange={(e) => setBloodGroup(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                  >
-                    <option value="">Select</option>
-                    {BLOOD_GROUPS.map((bg) => (
-                      <option key={bg} value={bg}>
-                        {bg}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                    Gender
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Chronic Conditions
-                </label>
-                <input
-                  type="text"
-                  value={chronicConditions}
-                  onChange={(e) => setChronicConditions(e.target.value)}
-                  placeholder="e.g., None, Hypertension"
-                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#0F2342] mb-1">
-                  Address
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="City, State"
-                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder-[#64748B] border border-[#E5E7EB] rounded-[8px] focus:outline-none focus:border-[#0F2342]"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-5 py-2.5 rounded-[8px] text-xs font-medium bg-[#B91C3C] hover:bg-[#991B36] text-white transition cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'Saving...' : 'Save Health Profile'}
-              </button>
-            </form>
           </div>
         </div>
       )}
