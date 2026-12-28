@@ -2,14 +2,15 @@ FROM maven:3.9.6-eclipse-temurin-21 AS build
 WORKDIR /app
 
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 \
-    for i in 1 2 3 4 5; do \
-      mvn -B -ntp dependency:go-offline -Dmaven.wagon.http.retryHandler.count=5 && break || sleep $((i * 5)); \
-    done
+RUN printf '%s\n' \
+  '<settings><mirrors><mirror>' \
+  '<id>aliyun</id><mirrorOf>*</mirrorOf>' \
+  '<url>https://maven.aliyun.com/repository/public</url>' \
+  '</mirror></mirrors></settings>' > /root/.m2/settings.xml \
+  && mvn -B -ntp -U dependency:go-offline -Dmaven.wagon.http.retryHandler.count=5
 
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -o clean package -DskipTests || mvn -B -ntp clean package -DskipTests
+RUN mvn -B -ntp -o clean package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
