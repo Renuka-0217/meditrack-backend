@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import Layout from '../components/Layout';
 import LivingTimeline from '../components/LivingTimeline';
@@ -102,6 +102,8 @@ export default function DoctorPatientChart() {
   ).trim();
 
   const [section, setSection] = useState('summary');
+  const chartTabBarRef = useRef(null);
+
   const [patientData, setPatientData] = useState(stateData.patientSummary || null);
   const [patientRecords, setPatientRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -131,6 +133,22 @@ export default function DoctorPatientChart() {
   const [weightKg, setWeightKg] = useState('');
   const [rxRows, setRxRows] = useState([createEmptyRxRow()]);
   const [additionalInstructions, setAdditionalInstructions] = useState('');
+
+  const handleSelectSection = useCallback((nextSection) => {
+    setSection(nextSection);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = chartTabBarRef.current;
+        if (!el) return;
+        const headerOffset = 92;
+        const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({
+          top: Math.max(0, top),
+          behavior: 'smooth',
+        });
+      });
+    });
+  }, []);
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem('token');
@@ -503,7 +521,7 @@ export default function DoctorPatientChart() {
         text: 'Clinical note and structured prescription saved to patient records.',
       });
       await loadPatientChart();
-      setSection('summary');
+      handleSelectSection('summary');
     } catch (err) {
       setMessage({ type: 'error', text: err.message });
     } finally {
@@ -565,10 +583,13 @@ export default function DoctorPatientChart() {
       )}`}
       navItems={sidebarNavItems}
       activeTab={section}
-      onSelectTab={setSection}
+      onSelectTab={handleSelectSection}
     >
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm">
+        <div
+          ref={chartTabBarRef}
+          className="scroll-mt-24 flex flex-wrap items-center justify-between gap-3 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-4 shadow-sm"
+        >
           <div className="flex flex-wrap gap-2">
             {[
               ['summary', '1. Patient Summary'],
@@ -579,7 +600,7 @@ export default function DoctorPatientChart() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setSection(id)}
+                onClick={() => handleSelectSection(id)}
                 className={`px-4 py-2 rounded-[8px] text-xs font-medium cursor-pointer ${
                   section === id
                     ? 'bg-[#B91C3C] text-white'
@@ -739,7 +760,7 @@ export default function DoctorPatientChart() {
           </div>
         )}
 
-        {/* 2. EMERGENCY PROFILE (Read-only first; gated behind "Update Emergency Record") */}
+        {/* 2. EMERGENCY PROFILE */}
         {section === 'emergency' && (
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
