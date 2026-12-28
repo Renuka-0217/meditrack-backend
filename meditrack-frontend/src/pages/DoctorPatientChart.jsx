@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import Layout from '../components/Layout';
 import LivingTimeline from '../components/LivingTimeline';
@@ -91,24 +91,6 @@ const matchesSummaryFilter = (record, filterMode, customDate, query) => {
   return true;
 };
 
-const buildSummarySnapshot = (records) => {
-  if (!Array.isArray(records) || records.length === 0) {
-    return 'No prior clinical summary entries recorded yet.';
-  }
-  return records
-    .slice(0, 5)
-    .map((rec) => {
-      const dateStr = extractDateKey(rec.visitDate || rec.createdAt) || 'Visit';
-      const diag = rec.diagnosis || 'Clinical Note';
-      const docName = formatDoctorName(rec.doctor?.user?.fullName);
-      const rx = rec.prescription
-        ? ` | Rx: ${String(rec.prescription).replace(/\n+/g, ' ')}`
-        : '';
-      return `• [${dateStr}] ${diag}${docName ? ` (${docName})` : ''}${rx}`;
-    })
-    .join('\n');
-};
-
 export default function DoctorPatientChart() {
   const navigate = useNavigate();
   const { patientCode } = useParams();
@@ -129,22 +111,21 @@ export default function DoctorPatientChart() {
   const [savingEmergency, setSavingEmergency] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  // View Record modal state
   const [viewedRecord, setViewedRecord] = useState(null);
 
-  // 1. Summary filters (read-only & searchable)
   const [summaryFilter, setSummaryFilter] = useState('ALL');
   const [summaryDate, setSummaryDate] = useState(() =>
     getLocalDateKey(new Date())
   );
   const [summarySearch, setSummarySearch] = useState('');
 
-  // 2. Emergency Profile (gated behind "Update Emergency Record" button)
+  const [compareLeftId, setCompareLeftId] = useState('');
+  const [compareRightId, setCompareRightId] = useState('');
+
   const [editingEmergency, setEditingEmergency] = useState(false);
   const [allergies, setAllergies] = useState('');
   const [criticalNote, setCriticalNote] = useState('');
 
-  // 3. Manual Prescription structured fields
   const [diagnosis, setDiagnosis] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [weightKg, setWeightKg] = useState('');
@@ -220,6 +201,89 @@ export default function DoctorPatientChart() {
     loadPatientChart();
   }, [loadPatientChart]);
 
+  const sortedRecords = useMemo(() => {
+    return [...patientRecords].sort((a, b) => {
+      const dateA = new Date(a.visitDate || a.createdAt || 0).getTime();
+      const dateB = new Date(b.visitDate || b.createdAt || 0).getTime();
+      return dateB - dateA;
+    });
+  }, [patientRecords]);
+
+  useEffect(() => {
+    if (sortedRecords.length >= 2) {
+      const firstId = String(sortedRecords[0]?.id ?? '');
+      const secondId = String(sortedRecords[1]?.id ?? '');
+      setCompareLeftId((prev) => prev || firstId);
+      setCompareRightId((prev) => prev || secondId);
+    }
+  }, [sortedRecords]);
+
+  const trendSummary = useMemo(() => {
+    if (sortedRecords.length === 0) return null;
+
+    const diagnoses = [];
+    const doctors = [];
+    const tokenCounts = new Map();
+    const weights = [];
+
+    sortedRecords.forEach((rec) => {
+      if (rec.diagnosis) {
+        const cleanDiag = String(rec.diagnosis).trim();
+        if (!diagnoses.includes(cleanDiag)) diagnoses.push(cleanDiag);
+      }
+      const docLabel = formatDoctorName(rec.doctor?.user?.fullName);
+      if (docLabel && !doctors.includes(docLabel)) doctors.push(docLabel);
+
+      if (rec.weightKg !== undefined && rec.weightKg !== null && rec.weightKg !== '') {
+        const num = Number(rec.weightKg);
+        if (!Number.isNaN(num)) weights.push(num);
+      }
+
+      const rxText = String(rec.prescription || '').toLowerCase();
+      rxText
+        .split(/[\n,|;]+/)
+        .map((part) => part.trim())
+        .filter((part) => part.length > 2)
+        .forEach((med) => {
+          const key = med.split(/\s+/)[0];
+          if (key) tokenCounts.set(key, (tokenCounts.get(key) || 0) + 1);
+        });
+    });
+
+    const recurringMeds = [...tokenCounts.entries()]
+      .filter(([, count]) => count >= 2)
+      .map(([med, count]) => `${med} (${count}×)`);
+
+    const latest = sortedRecords[0];
+    const earliest = sortedRecords[sortedRecords.length - 1];
+    const latestWeight = weights.length > 0 ? weights[0] : null;
+    const earliestWeight = weights.length > 1 ? weights[weights.length - 1] : null;
+    const weightDelta =
+      latestWeight !== null && earliestWeight !== null
+        ? (latestWeight - earliestWeight).toFixed(1)
+        : null;
+
+    return {
+      totalVisits: sortedRecords.length,
+      diagnoses,
+      doctors,
+      recurringMeds,
+      latestDiagnosis: latest?.diagnosis || 'Consultation',
+      earliestDiagnosis: earliest?.diagnosis || 'Consultation',
+      weightDelta,
+      latestWeight,
+    };
+  }, [sortedRecords]);
+
+  const compareLeftRecord =
+    sortedRecords.find((r) => String(r.id) === String(compareLeftId)) ||
+    sortedRecords[0] ||
+    null;
+  const compareRightRecord =
+    sortedRecords.find((r) => String(r.id) === String(compareRightId)) ||
+    sortedRecords[1] ||
+    null;
+
   const filteredRecords = patientRecords.filter((rec) =>
     matchesSummaryFilter(rec, summaryFilter, summaryDate, summarySearch)
   );
@@ -232,10 +296,10 @@ export default function DoctorPatientChart() {
       dateOfBirth: dob,
       age: calculateAgeFromDob(dob),
       address:
-        record?.patientAddressSnapshot ||
         patientData?.address ||
         patientData?.addressSnapshot ||
         patientData?.city ||
+        record?.patientAddressSnapshot ||
         '',
       weightKg:
         record?.weightKg ??
@@ -477,6 +541,12 @@ export default function DoctorPatientChart() {
     { id: 'summary', label: 'Summary', icon: '◈', badge: patientRecords.length },
     { id: 'emergency', label: 'Emergency', icon: '!' },
     { id: 'prescription', label: 'Prescription', icon: '+' },
+    {
+      id: 'compare',
+      label: 'Compare Records',
+      icon: '⇄',
+      badge: sortedRecords.length >= 2 ? sortedRecords.length : undefined,
+    },
   ];
 
   const viewerPayload = viewedRecord
@@ -504,6 +574,7 @@ export default function DoctorPatientChart() {
               ['summary', '1. Patient Summary'],
               ['emergency', '2. Emergency Profile'],
               ['prescription', '3. Manual Prescription'],
+              ['compare', '4. Compare Records'],
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -731,26 +802,6 @@ export default function DoctorPatientChart() {
               </div>
             </div>
 
-            <div className="p-4 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB] space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase text-[#0F2342]">
-                  Prior Summary Snapshot (Reference)
-                </p>
-                {editingEmergency && (
-                  <button
-                    type="button"
-                    onClick={() => setCriticalNote(buildSummarySnapshot(patientRecords))}
-                    className="text-[11px] font-medium text-[#B91C3C] underline cursor-pointer"
-                  >
-                    Copy into Critical Note
-                  </button>
-                )}
-              </div>
-              <pre className="text-xs text-[#334155] whitespace-pre-wrap font-sans">
-                {buildSummarySnapshot(patientRecords)}
-              </pre>
-            </div>
-
             {editingEmergency && (
               <form
                 onSubmit={handleSaveEmergencyProfile}
@@ -801,7 +852,7 @@ export default function DoctorPatientChart() {
           </div>
         )}
 
-        {/* 3. MANUAL PRESCRIPTION (Structured multi-row fields + optional Additional Instructions) */}
+        {/* 3. MANUAL PRESCRIPTION */}
         {section === 'prescription' && (
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-6 shadow-sm space-y-4 max-w-4xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -997,6 +1048,159 @@ export default function DoctorPatientChart() {
                 {saving ? 'Saving...' : 'Save Prescription & Update Summary'}
               </button>
             </form>
+          </div>
+        )}
+
+        {/* 4. COMPARE RECORDS & HEALTH TREND ANALYSIS */}
+        {section === 'compare' && (
+          <div className="space-y-4">
+            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 shadow-sm space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#0F2342]">
+                    Compare Records &amp; Health Trend Analysis
+                  </h2>
+                  <p className="text-xs text-[#64748B]">
+                    Overall trend summary across {sortedRecords.length} visit(s), plus side-by-side comparison.
+                  </p>
+                </div>
+
+                {sortedRecords.length >= 2 && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <select
+                      value={compareLeftId}
+                      onChange={(e) => setCompareLeftId(e.target.value)}
+                      className="px-3 py-1.5 rounded-[8px] bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB]"
+                    >
+                      {sortedRecords.map((rec) => (
+                        <option key={rec.id} value={rec.id}>
+                          REC-{rec.id} · {rec.diagnosis || 'Consultation'}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[#64748B] font-semibold">vs</span>
+                    <select
+                      value={compareRightId}
+                      onChange={(e) => setCompareRightId(e.target.value)}
+                      className="px-3 py-1.5 rounded-[8px] bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB]"
+                    >
+                      {sortedRecords.map((rec) => (
+                        <option key={rec.id} value={rec.id}>
+                          REC-{rec.id} · {rec.diagnosis || 'Consultation'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {trendSummary && (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs pt-2 border-t border-[#E5E7EB]">
+                  <div className="p-3.5 rounded-[10px] bg-[#FBF6F0] border border-[#E5E7EB]">
+                    <p className="text-[#64748B] font-semibold uppercase">Visit Trend</p>
+                    <p className="text-sm font-semibold text-[#0F2342] mt-1">
+                      {trendSummary.totalVisits} total visits
+                    </p>
+                    <p className="text-[11px] text-[#475569] mt-0.5">
+                      {trendSummary.earliestDiagnosis} → {trendSummary.latestDiagnosis}
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB]">
+                    <p className="text-[#64748B] font-semibold uppercase">Diagnoses Seen</p>
+                    <p className="text-sm font-semibold text-[#0F2342] mt-1">
+                      {trendSummary.diagnoses.length} unique
+                    </p>
+                    <p className="text-[11px] text-[#475569] mt-0.5 truncate">
+                      {trendSummary.diagnoses.join(', ') || 'None'}
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB]">
+                    <p className="text-[#64748B] font-semibold uppercase">Weight Delta</p>
+                    <p className="text-sm font-semibold text-[#0F2342] mt-1">
+                      {trendSummary.weightDelta !== null
+                        ? `${Number(trendSummary.weightDelta) >= 0 ? '+' : ''}${trendSummary.weightDelta} kg`
+                        : trendSummary.latestWeight !== null
+                        ? `${trendSummary.latestWeight} kg`
+                        : '—'}
+                    </p>
+                    <p className="text-[11px] text-[#475569] mt-0.5">
+                      Earliest to latest recorded visit
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-[10px] bg-[#F8FAFC] border border-[#E5E7EB]">
+                    <p className="text-[#64748B] font-semibold uppercase">Recurring Rx</p>
+                    <p className="text-sm font-semibold text-[#0F2342] mt-1 truncate">
+                      {trendSummary.recurringMeds.join(', ') || 'No repeat meds'}
+                    </p>
+                    <p className="text-[11px] text-[#475569] mt-0.5 truncate">
+                      Physicians: {trendSummary.doctors.join(', ') || 'N/A'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {sortedRecords.length < 2 ? (
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
+                At least two recorded visits are needed for side-by-side record comparison.
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                {[
+                  { label: 'Visit A', rec: compareLeftRecord },
+                  { label: 'Visit B', rec: compareRightRecord },
+                ].map(({ label, rec }) => (
+                  <div
+                    key={`${label}-${rec?.id}`}
+                    className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-5 space-y-3 shadow-sm"
+                  >
+                    <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+                      <div>
+                        <span className="text-[11px] font-semibold text-[#B91C3C]">
+                          {label} · REC-{rec?.id}
+                        </span>
+                        <h3 className="text-base font-semibold text-[#0F2342]">
+                          {rec?.diagnosis || 'Clinical Consultation'}
+                        </h3>
+                      </div>
+                      <span className="text-xs text-[#475569]">
+                        {rec?.visitDate || rec?.createdAt
+                          ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
+                          : 'Recorded'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569]">
+                      <strong className="text-[#0F2342]">Physician:</strong>{' '}
+                      {formatDoctorName(rec?.doctor?.user?.fullName) || 'Attending Physician'}
+                    </p>
+                    <p className="text-xs text-[#475569]">
+                      <strong className="text-[#0F2342]">Symptoms:</strong>{' '}
+                      {rec?.symptoms || 'Not specified'}
+                    </p>
+                    <p className="text-xs text-[#475569]">
+                      <strong className="text-[#0F2342]">Prescription:</strong>{' '}
+                      {rec?.prescription || 'None'}
+                    </p>
+                    <div className="pt-2 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setViewedRecord(rec)}
+                        className="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#FBF6F0] text-[#0F2342] border border-[#E5E7EB] cursor-pointer"
+                      >
+                        👁 View Record
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadSingleRecordPdf(rec)}
+                        className="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#0F2342] text-white cursor-pointer"
+                      >
+                        ⬇ Download PDF
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
