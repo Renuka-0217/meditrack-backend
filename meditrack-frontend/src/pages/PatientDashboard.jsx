@@ -4,7 +4,6 @@ import Layout from '../components/Layout';
 import PatientIdCard from '../components/PatientIdCard';
 import { exportRecordsToPdf, buildRecordViewerPayload } from '../utils/pdfExport';
 import { calculateAgeFromDob, formatAgeLabel } from '../utils/age';
-import ReportComparisonModal from '../components/ReportComparisonModal';
 import AiHealthAssistant from '../components/AiHealthAssistant';
 
 const formatDoctorTitle = (name) => {
@@ -157,9 +156,11 @@ export default function PatientDashboard() {
   const [accessRequests, setAccessRequests] = useState([]);
   const [patientProfile, setPatientProfile] = useState(null);
 
+  const tabBarRef = useRef(null);
   const bookSectionRef = useRef(null);
   const appointmentsSectionRef = useRef(null);
   const recordsSectionRef = useRef(null);
+  const compareSectionRef = useRef(null);
   const consentSectionRef = useRef(null);
   const profileSectionRef = useRef(null);
 
@@ -180,6 +181,9 @@ export default function PatientDashboard() {
     getLocalDateKey(new Date())
   );
   const [recordSearch, setRecordSearch] = useState('');
+
+  const [compareLeftId, setCompareLeftId] = useState('');
+  const [compareRightId, setCompareRightId] = useState('');
 
   const [bloodGroup, setBloodGroup] = useState('');
   const [gender, setGender] = useState(
@@ -212,7 +216,6 @@ export default function PatientDashboard() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [pdfBusyId, setPdfBusyId] = useState(null);
-  const [showCompareModal, setShowCompareModal] = useState(false);
   const [viewedRecord, setViewedRecord] = useState(null);
 
   const timeSlots = [
@@ -229,15 +232,21 @@ export default function PatientDashboard() {
       BOOK: bookSectionRef,
       APPOINTMENTS: appointmentsSectionRef,
       RECORDS: recordsSectionRef,
+      COMPARE: compareSectionRef,
       CONSENT: consentSectionRef,
       PROFILE: profileSectionRef,
     };
-    const targetRef = refMap[tabId];
+    const targetRef = refMap[tabId] || tabBarRef;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        targetRef?.current?.scrollIntoView({
+        const el = targetRef?.current;
+        if (!el) return;
+        const headerOffset = 92;
+        const top =
+          el.getBoundingClientRect().top + window.scrollY - headerOffset;
+        window.scrollTo({
+          top: Math.max(0, top),
           behavior: 'smooth',
-          block: 'start',
         });
       });
     });
@@ -245,11 +254,6 @@ export default function PatientDashboard() {
 
   const selectTabAndScroll = useCallback(
     (tabId) => {
-      if (tabId === 'COMPARE') {
-        setError('');
-        setShowCompareModal(true);
-        return;
-      }
       setActiveTab(tabId);
       setError('');
       scrollToSection(tabId);
@@ -639,6 +643,24 @@ export default function PatientDashboard() {
     return dateB - dateA;
   });
 
+  useEffect(() => {
+    if (sortedTimelineRecords.length >= 2) {
+      const firstId = String(sortedTimelineRecords[0]?.id ?? '');
+      const secondId = String(sortedTimelineRecords[1]?.id ?? '');
+      setCompareLeftId((prev) => prev || firstId);
+      setCompareRightId((prev) => prev || secondId);
+    }
+  }, [sortedTimelineRecords]);
+
+  const compareLeftRecord =
+    sortedTimelineRecords.find((r) => String(r.id) === String(compareLeftId)) ||
+    sortedTimelineRecords[0] ||
+    null;
+  const compareRightRecord =
+    sortedTimelineRecords.find((r) => String(r.id) === String(compareRightId)) ||
+    sortedTimelineRecords[1] ||
+    null;
+
   const filteredRecords = sortedTimelineRecords.filter(
     (rec) =>
       matchesPeriodFilter(
@@ -989,7 +1011,10 @@ export default function PatientDashboard() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-[#E5E7EB] pb-4">
+      <div
+        ref={tabBarRef}
+        className="flex flex-wrap gap-2 mb-7 border-b border-[#E5E7EB] pb-4 scroll-mt-24"
+      >
         {[
           { id: 'BOOK', label: 'Book Consultation' },
           { id: 'APPOINTMENTS', label: `My Appointments (${appointments.length})` },
@@ -1039,7 +1064,10 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'BOOK' && (
-        <div ref={bookSectionRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-8 items-start">
+        <div
+          ref={bookSectionRef}
+          className="scroll-mt-28 pt-1 min-h-[60vh] grid lg:grid-cols-12 gap-8 items-start"
+        >
           <div className="lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-[#0F2342]">
@@ -1285,7 +1313,7 @@ export default function PatientDashboard() {
       {activeTab === 'APPOINTMENTS' && (
         <div
           ref={appointmentsSectionRef}
-          className="scroll-mt-24 bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden"
+          className="scroll-mt-28 pt-1 min-h-[60vh] bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden"
         >
           <div className="px-6 py-4 border-b border-[#E5E7EB] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -1420,7 +1448,10 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'RECORDS' && (
-        <div ref={recordsSectionRef} className="scroll-mt-24 space-y-4">
+        <div
+          ref={recordsSectionRef}
+          className="scroll-mt-28 pt-1 min-h-[60vh] space-y-4"
+        >
           <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] px-6 py-4 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[#0F2342]">
@@ -1563,8 +1594,126 @@ export default function PatientDashboard() {
         </div>
       )}
 
+      {activeTab === 'COMPARE' && (
+        <div
+          ref={compareSectionRef}
+          className="scroll-mt-28 pt-1 min-h-[60vh] bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] shadow-sm overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#E5E7EB] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#0F2342]">
+                Compare Visits ({sortedTimelineRecords.length} available)
+              </h2>
+              <p className="text-xs text-[#64748B]">
+                Compare diagnosis, symptoms, prescriptions, and physicians side by side across two visits.
+              </p>
+            </div>
+
+            {sortedTimelineRecords.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  value={compareLeftId}
+                  onChange={(e) => setCompareLeftId(e.target.value)}
+                  className="px-3 py-1.5 rounded-[8px] bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
+                >
+                  {sortedTimelineRecords.map((rec) => (
+                    <option key={rec.id} value={rec.id}>
+                      REC-{rec.id} · {rec.diagnosis || 'Consultation'}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[#64748B] font-semibold">vs</span>
+                <select
+                  value={compareRightId}
+                  onChange={(e) => setCompareRightId(e.target.value)}
+                  className="px-3 py-1.5 rounded-[8px] bg-[#FFFFFF] text-[#1E293B] border border-[#E5E7EB] focus:outline-none focus:border-[#0F2342]"
+                >
+                  {sortedTimelineRecords.map((rec) => (
+                    <option key={rec.id} value={rec.id}>
+                      REC-{rec.id} · {rec.diagnosis || 'Consultation'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {sortedTimelineRecords.length < 2 ? (
+            <div className="p-10 text-center text-sm text-[#64748B]">
+              At least two recorded visits are needed to compare clinical entries side by side.
+            </div>
+          ) : (
+            <div className="p-6 grid md:grid-cols-2 gap-5">
+              {[
+                { label: 'Visit A', rec: compareLeftRecord },
+                { label: 'Visit B', rec: compareRightRecord },
+              ].map(({ label, rec }) => (
+                <div
+                  key={`${label}-${rec?.id}`}
+                  className="border border-[#E5E7EB] rounded-[12px] p-5 bg-[#F8FAFC] space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+                    <div>
+                      <span className="text-[11px] font-semibold text-[#B91C3C]">
+                        {label} · REC-{rec?.id}
+                      </span>
+                      <h3 className="text-base font-semibold text-[#0F2342]">
+                        {rec?.diagnosis || 'Clinical Consultation'}
+                      </h3>
+                    </div>
+                    <span className="text-xs text-[#475569]">
+                      {rec?.visitDate || rec?.createdAt
+                        ? new Date(rec.visitDate || rec.createdAt).toLocaleDateString()
+                        : 'Recorded'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Physician:</strong>{' '}
+                    {formatDoctorTitle(rec?.doctor?.user?.fullName || rec?.doctorName)}
+                  </p>
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Symptoms:</strong>{' '}
+                    {rec?.symptoms || 'Not specified'}
+                  </p>
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Prescription:</strong>{' '}
+                    {rec?.prescription || 'None'}
+                  </p>
+                  <p className="text-xs text-[#475569]">
+                    <strong className="text-[#0F2342]">Instructions:</strong>{' '}
+                    {rec?.additionalInstructions || 'None'}
+                  </p>
+
+                  <div className="pt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setViewedRecord(rec)}
+                      className="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#FFFFFF] text-[#0F2342] border border-[#E5E7EB] hover:bg-[#EEF2F6] cursor-pointer"
+                    >
+                      View Record
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pdfBusyId === rec?.id}
+                      onClick={() => handleDownloadPdf([rec.id], rec.id, [rec])}
+                      className="px-3 py-1.5 rounded-[6px] text-xs font-medium bg-[#0F2342] text-white hover:bg-[#1E293B] disabled:opacity-50 cursor-pointer"
+                    >
+                      {pdfBusyId === rec?.id ? 'Exporting...' : 'Download PDF'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {activeTab === 'CONSENT' && (
-        <div ref={consentSectionRef} className="scroll-mt-24 space-y-4">
+        <div
+          ref={consentSectionRef}
+          className="scroll-mt-28 pt-1 min-h-[60vh] space-y-4"
+        >
           {accessRequests.length === 0 ? (
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
               No direct ID-based chart lookups recorded yet. Appointments and self-requests do not add to direct access count.
@@ -1615,7 +1764,10 @@ export default function PatientDashboard() {
       )}
 
       {activeTab === 'PROFILE' && (
-        <div ref={profileSectionRef} className="scroll-mt-24 grid lg:grid-cols-12 gap-6 items-start">
+        <div
+          ref={profileSectionRef}
+          className="scroll-mt-28 pt-1 min-h-[60vh] grid lg:grid-cols-12 gap-6 items-start"
+        >
           <div className="lg:col-span-5 space-y-4">
             <PatientIdCard
               patientCode={patientProfile?.patientCode || 'MED-PAT-10001'}
@@ -1873,13 +2025,6 @@ export default function PatientDashboard() {
             </div>
           </div>
         </div>
-      )}
-
-      {showCompareModal && (
-        <ReportComparisonModal
-          records={sortedTimelineRecords}
-          onClose={() => setShowCompareModal(false)}
-        />
       )}
 
       <AiHealthAssistant />
