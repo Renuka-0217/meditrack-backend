@@ -218,16 +218,17 @@ public class DoctorService {
         Doctor doctor = getDoctorByEmail(doctorEmail);
         Patient patient = patientRepository.findByPatientCode(req.getPatientCode())
                 .orElseThrow(() -> new RuntimeException("Patient not found"));
+        Patient freshPatient = patientRepository.findById(patient.getId()).orElse(patient);
 
         MedicalRecord record = new MedicalRecord();
-        record.setPatient(patient);
+        record.setPatient(freshPatient);
         record.setDoctor(doctor);
         record.setDiagnosis(req.getDiagnosis());
         record.setSymptoms(req.getSymptoms());
         record.setWeightKg(req.getWeightKg());
         record.setPrescription(req.getPrescription());
         record.setAdditionalInstructions(req.getAdditionalInstructions());
-        record.setPatientAddressSnapshot(patient.getAddress());
+        record.setPatientAddressSnapshot(freshPatient.getAddress());
         record.setDoctorHospitalNameSnapshot(doctor.getHospitalName());
         record.setDoctorHospitalAddressSnapshot(doctor.getClinicAddress());
         record.setVisitDate(req.getVisitDate() != null ? req.getVisitDate() : LocalDateTime.now());
@@ -238,7 +239,7 @@ public class DoctorService {
                 doctorEmail,
                 "DOCTOR",
                 "MEDICAL_RECORD_ADDED",
-                "Patient: " + patient.getPatientCode() + " | Diagnosis: " + req.getDiagnosis()
+                "Patient: " + freshPatient.getPatientCode() + " | Diagnosis: " + req.getDiagnosis()
         ));
 
         return saved;
