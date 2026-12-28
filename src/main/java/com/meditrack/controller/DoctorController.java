@@ -28,6 +28,15 @@ public class DoctorController {
         }
     }
 
+    @PutMapping("/profile")
+    public ResponseEntity<?> updateProfile(Authentication auth, @RequestBody Map<String, Object> body) {
+        try {
+            return ResponseEntity.ok(doctorService.updateDoctorProfile(auth.getName(), body));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PutMapping("/access/{accessId}/approve")
     public ResponseEntity<?> approvePatientRequest(Authentication auth, @PathVariable Long accessId) {
         try {

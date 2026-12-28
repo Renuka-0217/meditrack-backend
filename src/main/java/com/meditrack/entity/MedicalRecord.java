@@ -36,6 +36,13 @@ public class MedicalRecord {
     @Column(columnDefinition = "TEXT")
     private String clinicalNotes;
 
+    @Column(columnDefinition = "TEXT")
+    private String patientAddressSnapshot;
+
+    private String doctorHospitalNameSnapshot;
+
+    private String doctorHospitalAddressSnapshot;
+
     private LocalDateTime visitDate;
 
     public MedicalRecord() {
@@ -116,6 +123,30 @@ public class MedicalRecord {
 
     public void setClinicalNotes(String clinicalNotes) {
         this.clinicalNotes = clinicalNotes;
+    }
+
+    public String getPatientAddressSnapshot() {
+        return patientAddressSnapshot;
+    }
+
+    public void setPatientAddressSnapshot(String patientAddressSnapshot) {
+        this.patientAddressSnapshot = patientAddressSnapshot;
+    }
+
+    public String getDoctorHospitalNameSnapshot() {
+        return doctorHospitalNameSnapshot;
+    }
+
+    public void setDoctorHospitalNameSnapshot(String doctorHospitalNameSnapshot) {
+        this.doctorHospitalNameSnapshot = doctorHospitalNameSnapshot;
+    }
+
+    public String getDoctorHospitalAddressSnapshot() {
+        return doctorHospitalAddressSnapshot;
+    }
+
+    public void setDoctorHospitalAddressSnapshot(String doctorHospitalAddressSnapshot) {
+        this.doctorHospitalAddressSnapshot = doctorHospitalAddressSnapshot;
     }
 
     public LocalDateTime getVisitDate() {

@@ -127,6 +127,8 @@ const resolveDoctorDetails = (record = {}, doctor = {}, fallbackToStorage = true
     recDoc.licenseNumber || doctor.licenseNumber || 'MED-LIC-XXXX';
 
   const hospitalName =
+    record.doctorHospitalNameSnapshot ||
+    recDoc.hospitalNameSnapshot ||
     recDoc.hospitalName ||
     doctor.hospitalName ||
     recDoc.clinicName ||
@@ -134,6 +136,10 @@ const resolveDoctorDetails = (record = {}, doctor = {}, fallbackToStorage = true
     'MediCare Hospital';
 
   const hospitalAddress =
+    record.doctorHospitalAddressSnapshot ||
+    recDoc.hospitalAddressSnapshot ||
+    recDoc.clinicAddress ||
+    doctor.clinicAddress ||
     recDoc.hospitalAddress ||
     doctor.hospitalAddress ||
     (fallbackToStorage
@@ -176,13 +182,22 @@ const buildReportContext = ({ records = [], patient = {}, doctor = {} } = {}) =>
       ? patient.age
       : calculateAgeFromDob(patientDob);
   const patientAgeLabel = computedAge === null ? '—' : `${computedAge} yrs`;
-  const patientAddress =
-    patient.address ||
-    records[0]?.patient?.address ||
-    records[0]?.patient?.user?.address ||
-    patient.addressSnapshot ||
-    records[0]?.patientAddressSnapshot ||
-    '—';
+
+  // Snapshot-first for single/viewer records so historical addresses stay frozen
+  const patientAddress = isSingleRecord
+    ? records[0]?.patientAddressSnapshot ||
+      patient.addressSnapshot ||
+      patient.address ||
+      records[0]?.patient?.address ||
+      records[0]?.patient?.user?.address ||
+      '—'
+    : patient.address ||
+      records[0]?.patient?.address ||
+      records[0]?.patient?.user?.address ||
+      patient.addressSnapshot ||
+      records[0]?.patientAddressSnapshot ||
+      '—';
+
   const rawWeight =
     records[0]?.weightKg ??
     patient.weightKg ??
@@ -273,12 +288,10 @@ async function downloadPrescriptionPdfDirect(options = {}) {
   const contentWidth = pageWidth - margin * 2;
   let y = 32;
 
-  // Top accent bar
   doc.setFillColor(15, 35, 66);
   doc.rect(margin, y, contentWidth, 5, 'F');
   y += 22;
 
-  // Header row
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(15, 35, 66);
@@ -316,7 +329,6 @@ async function downloadPrescriptionPdfDirect(options = {}) {
     { align: 'right' }
   );
 
-  // Patient info card
   y += 14;
   const addressLines = doc.splitTextToSize(
     `Address: ${ctx.patientAddress}`,
@@ -358,7 +370,6 @@ async function downloadPrescriptionPdfDirect(options = {}) {
       y = 40;
     }
 
-    // Visit header bar
     doc.setFillColor(238, 242, 246);
     doc.rect(margin, y, contentWidth, 24, 'F');
     doc.setFillColor(185, 28, 60);
@@ -446,7 +457,6 @@ async function downloadPrescriptionPdfDirect(options = {}) {
 
     y = (doc.lastAutoTable?.finalY || y) + 18;
 
-    // Remarks / Additional Instructions card at the end
     const remarksContent =
       extraInstructions || 'Follow prescribed schedule and consult if symptoms worsen.';
     const remarkLines = doc.splitTextToSize(remarksContent, contentWidth - 24);
@@ -474,7 +484,6 @@ async function downloadPrescriptionPdfDirect(options = {}) {
     y += boxHeight + 18;
   });
 
-  // Footer
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(100, 116, 139);
@@ -483,12 +492,7 @@ async function downloadPrescriptionPdfDirect(options = {}) {
     margin,
     pageHeight - 24
   );
-  doc.text(
-    'Page 1',
-    pageWidth - margin,
-    pageHeight - 24,
-    { align: 'right' }
-  );
+  doc.text('Page 1', pageWidth - margin, pageHeight - 24, { align: 'right' });
 
   const safeSlug = String(ctx.patientName || 'patient')
     .toLowerCase()

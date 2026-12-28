@@ -63,6 +63,37 @@ public class DoctorService {
         return res;
     }
 
+    public Map<String, Object> updateDoctorProfile(String doctorEmail, Map<String, Object> body) {
+        Doctor doctor = getDoctorByEmail(doctorEmail);
+
+        if (body.get("specialization") != null) {
+            doctor.setSpecialization(String.valueOf(body.get("specialization")).trim());
+        }
+        if (body.get("hospitalName") != null) {
+            doctor.setHospitalName(String.valueOf(body.get("hospitalName")).trim());
+        }
+        Object nextAddress = body.get("clinicAddress") != null
+                ? body.get("clinicAddress")
+                : body.get("hospitalAddress");
+        if (nextAddress != null) {
+            doctor.setClinicAddress(String.valueOf(nextAddress).trim());
+        }
+
+        Doctor saved = doctorRepository.save(doctor);
+
+        auditLogRepository.save(new AuditLog(
+                doctorEmail,
+                "DOCTOR",
+                "DOCTOR_PROFILE_UPDATED",
+                "Updated hospital/address for doctor: " + doctorEmail
+        ));
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("message", "Doctor profile updated.");
+        res.put("doctor", saved);
+        return res;
+    }
+
     public Map<String, Object> approvePatientRequest(String doctorEmail, Long accessId) {
         Doctor doctor = getDoctorByEmail(doctorEmail);
         RecordAccess access = recordAccessRepository.findById(accessId)
@@ -196,6 +227,9 @@ public class DoctorService {
         record.setWeightKg(req.getWeightKg());
         record.setPrescription(req.getPrescription());
         record.setAdditionalInstructions(req.getAdditionalInstructions());
+        record.setPatientAddressSnapshot(patient.getAddress());
+        record.setDoctorHospitalNameSnapshot(doctor.getHospitalName());
+        record.setDoctorHospitalAddressSnapshot(doctor.getClinicAddress());
         record.setVisitDate(req.getVisitDate() != null ? req.getVisitDate() : LocalDateTime.now());
 
         MedicalRecord saved = medicalRecordRepository.save(record);
