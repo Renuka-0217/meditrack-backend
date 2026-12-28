@@ -81,7 +81,7 @@ export default function PatientIdCard({
             </span>
           </div>
 
-          <div>
+          <div title="Direct ID-based chart access only (excludes appointments and self-requests)">
             <span className="block text-[10px] font-medium uppercase tracking-wider text-[#64748B]">
               Access
             </span>
@@ -95,7 +95,7 @@ export default function PatientIdCard({
               Mode
             </span>
             <span className="font-semibold text-[#0F2342] mt-0.5 block">
-              Consent-First
+              Direct Access
             </span>
           </div>
         </div>

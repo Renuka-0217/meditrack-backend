@@ -178,10 +178,10 @@ const buildReportContext = ({ records = [], patient = {}, doctor = {} } = {}) =>
   const patientAgeLabel = computedAge === null ? '—' : `${computedAge} yrs`;
   const patientAddress =
     patient.address ||
-    patient.addressSnapshot ||
-    records[0]?.patientAddressSnapshot ||
     records[0]?.patient?.address ||
     records[0]?.patient?.user?.address ||
+    patient.addressSnapshot ||
+    records[0]?.patientAddressSnapshot ||
     '—';
   const rawWeight =
     records[0]?.weightKg ??

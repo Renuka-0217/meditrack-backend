@@ -493,6 +493,7 @@ export default function PatientDashboard() {
     const cleanAllergies = (allergies || '').trim();
     const cleanCriticalNote = (criticalNote || '').trim();
     const cleanEmergencyContact = (emergencyContact || '').trim();
+    const cleanAddress = (address || '').trim();
 
     const payload = {
       bloodGroup,
@@ -501,7 +502,7 @@ export default function PatientDashboard() {
       criticalNote: cleanCriticalNote,
       chronicConditions,
       emergencyContact: cleanEmergencyContact,
-      address,
+      address: cleanAddress,
       avatarUrl: patientAvatarUrl,
     };
 
@@ -520,6 +521,7 @@ export default function PatientDashboard() {
           emergencyContact: cleanEmergencyContact,
         })
       );
+      setAddress(cleanAddress);
       setPatientProfile((prev) => ({ ...(prev || {}), ...payload }));
       setEditingEmergency(false);
       setMessage('Health and emergency profile updated and synchronized.');
@@ -796,7 +798,7 @@ export default function PatientDashboard() {
     },
     {
       id: 'CONSENT',
-      label: 'Chart Consent',
+      label: 'Direct Access Log',
       icon: '◈',
       badge: pendingAccessCount > 0 ? `${pendingAccessCount} New` : accessRequests.length,
     },
@@ -833,7 +835,7 @@ export default function PatientDashboard() {
       title="Patient Care Workspace"
       subtitle={
         patientProfile?.patientCode
-          ? `Patient ID: ${patientProfile.patientCode} · Age: ${patientAgeLabel} · Schedule outpatient visits, manage chart consent, and review records.`
+          ? `Patient ID: ${patientProfile.patientCode} · Age: ${patientAgeLabel} · Schedule outpatient visits, review direct ID access, and view clinical records.`
           : 'Schedule outpatient visits, track consultation status, and review clinical records.'
       }
       navItems={sidebarNavItems}
@@ -849,7 +851,7 @@ export default function PatientDashboard() {
             {records.length}
           </p>
           <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#B91C3C] text-white">
-            {grantedAccessCount} doctor{grantedAccessCount === 1 ? '' : 's'} authorized
+            {grantedAccessCount} direct ID access
           </span>
         </div>
 
@@ -881,8 +883,8 @@ export default function PatientDashboard() {
           </p>
           <p className="text-xs text-[#64748B] mt-1">
             {pendingAccessCount > 0
-              ? `${pendingAccessCount} consent request${pendingAccessCount > 1 ? 's' : ''} pending`
-              : 'All consent requests up to date'}
+              ? `${pendingAccessCount} ID access log${pendingAccessCount > 1 ? 's' : ''} pending`
+              : 'Direct ID access log up to date'}
           </p>
         </div>
 
@@ -1100,8 +1102,8 @@ export default function PatientDashboard() {
             id: 'CONSENT',
             label:
               pendingAccessCount > 0
-                ? `Chart Consent (${pendingAccessCount} Pending)`
-                : `Chart Consent (${accessRequests.length})`,
+                ? `Direct Access Log (${pendingAccessCount} Pending)`
+                : `Direct Access Log (${accessRequests.length})`,
           },
           { id: 'PROFILE', label: 'Health Profile' },
         ].map((tab) => (
@@ -1721,7 +1723,7 @@ export default function PatientDashboard() {
         <div ref={consentSectionRef} className="scroll-mt-24 space-y-4">
           {accessRequests.length === 0 ? (
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-[12px] p-10 text-center text-sm text-[#64748B]">
-              No doctor access requests yet. Your health records remain private by default.
+              No direct ID-based chart lookups recorded yet. Appointments and self-requests do not add to direct access count.
             </div>
           ) : (
             <div className="grid md:grid-cols-2 gap-4">
@@ -1743,7 +1745,7 @@ export default function PatientDashboard() {
                     </span>
                   </div>
                   <p className="text-xs text-[#475569]">
-                    {req.reason || 'Consultation record review'}
+                    {req.reason || 'Direct ID chart lookup'}
                   </p>
                   <div className="flex gap-2 pt-2 border-t border-[#E5E7EB]">
                     <button
@@ -1785,9 +1787,9 @@ export default function PatientDashboard() {
               <img
                 src="/patient-room.jpeg"
                 alt="MediCare Hospital inpatient care room"
-                className="w-full h-44 object-cover"
+                className="w-full h-28 object-cover"
               />
-              <div className="p-4">
+              <div className="p-3.5">
                 <p className="text-xs font-semibold text-[#0F2342]">
                   Inpatient &amp; Recovery Suite
                 </p>

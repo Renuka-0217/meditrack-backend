@@ -51,6 +51,9 @@ public class PatientService {
 
     public Patient updateProfile(String email, Map<String, String> updates) {
         Patient patient = getPatientByEmail(email);
+        if (updates == null) {
+            return patient;
+        }
         if (updates.containsKey("address")) {
             patient.setAddress(updates.get("address"));
         }
